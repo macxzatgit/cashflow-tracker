@@ -22,6 +22,7 @@
 
 <main>
   <section class="dash">
+   <div class="dash-left">
     <!-- Cash on hand breakdown — top-left -->
     <section class="card cash-card">
       <div class="card-head">
@@ -34,23 +35,6 @@
 
     <!-- KPI cards — top-middle -->
     <section id="kpis" class="kpis"></section>
-
-    <!-- Monthly summary -->
-    <section class="card" id="summaryCard">
-    <div class="card-head">
-      <h2>Monthly Summary — <span id="summaryMonth"></span></h2>
-      <span class="hint">Plan, 15th and 30th cells are editable (auto-saved). Drag a row by its label to reorder — or drop it onto another group to move it.</span>
-      <button id="btnSumToggle" class="btn-mini" title="Collapse or expand the whole table">Collapse</button>
-    </div>
-    <div class="table-wrap">
-      <table id="summaryTable">
-        <thead>
-          <tr><th>Category</th><th class="num" title="Total planned for the month">Plan</th><th class="num" title="Planned to be paid on/before the 15th">15th</th><th class="num" title="Planned to be paid after the 15th">30th</th><th class="num">Actual</th><th class="num">Left</th></tr>
-        </thead>
-        <tbody id="summaryBody"></tbody>
-      </table>
-    </div>
-  </section>
 
     <!-- Data sheets -->
     <section class="card" id="sheetCard">
@@ -81,6 +65,24 @@
         </table>
       </div>
     </section>
+   </div><!-- /.dash-left -->
+
+    <!-- Monthly summary — tall right column, independent of the left column's height -->
+    <section class="card" id="summaryCard">
+    <div class="card-head">
+      <h2>Monthly Summary — <span id="summaryMonth"></span></h2>
+      <span class="hint">Plan, 15th and 30th cells are editable (auto-saved). Drag a row by its label to reorder — or drop it onto another group to move it.</span>
+      <button id="btnSumToggle" class="btn-mini" title="Collapse or expand the whole table">Collapse</button>
+    </div>
+    <div class="table-wrap">
+      <table id="summaryTable">
+        <thead>
+          <tr><th>Category</th><th class="num" title="Total planned for the month">Plan</th><th class="num" title="Planned to be paid on/before the 15th">15th</th><th class="num" title="Planned to be paid after the 15th">30th</th><th class="num">Actual</th><th class="num">Left</th></tr>
+        </thead>
+        <tbody id="summaryBody"></tbody>
+      </table>
+    </div>
+  </section>
   </section><!-- /.dash -->
 </main>
 

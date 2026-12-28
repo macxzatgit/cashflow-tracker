@@ -59,13 +59,15 @@ never overwrite real data.
   entry, month/all-time scope, allocation-category filter, search, edit and delete.
 - **KPI cards** — the middle panel of the dashboard: income, saved, expenses,
   remaining, budget remaining, cash on hand (all-time).
-- **Dashboard layout** — full-width top bar; a three-column grid with Cash on hand
-  (left), KPI cards (middle) and the Monthly Summary as a tall right column that
-  runs down beside the Income / Expenses / Savings table. Stacks to one column
-  below 900px. The sheet toolbar and its column-header row — and the Monthly
-  Summary header — stay pinned under the top bar while you scroll. When a table
-  is wider than its grid column (narrow screens), it scrolls horizontally within
-  that column so every entry stays reachable.
+- **Dashboard layout** — full-width top bar; a two-column grid: the left column
+  holds Cash on hand and the KPI cards side by side on top, with the
+  Income / Expenses / Savings table below them; the Monthly Summary is a tall
+  right column beside it. The left column is only as tall as its own content,
+  so a short Income/Savings table no longer leaves dead space under it. Stacks
+  to one column below 900px. The sheet toolbar and its column-header row — and
+  the Monthly Summary header — stay pinned under the top bar while you scroll.
+  When a table is wider than its grid column (narrow screens), it scrolls
+  horizontally within that column so every entry stays reachable.
 - Settings (gear button) for the monthly budget and the opening cash balance.
 
 ## Project layout

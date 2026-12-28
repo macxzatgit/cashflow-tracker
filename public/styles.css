@@ -56,23 +56,31 @@ body {
 
 main { padding: 20px 24px 60px; }
 
-/* Dashboard grid — full width. Cash on hand (top-left) | KPI cards (top-middle) |
-   Monthly summary (tall right column, spans down beside the table) | income/
-   expenses/savings table (below cash + cards). Stacks to one column when narrow. */
+/* Dashboard grid — two columns. LEFT: cash on hand + KPI cards side by side on
+   top, income/expenses/savings table below them (all inside .dash-left, whose
+   height is just its own content). RIGHT: the tall Monthly Summary. The summary
+   no longer stretches the sheet's grid row, so a short Income/Savings table no
+   longer leaves a big dead space under it — the left column simply ends after
+   the table. Stacks to one column when narrow. */
 .dash {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr);
-  grid-template-rows: auto auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.45fr);
   gap: 16px; align-items: start;
 }
-.dash > * { margin-bottom: 0; }              /* the grid gap handles spacing */
+.dash-left {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px; align-items: start;
+  min-width: 0;
+}
+.dash > *, .dash-left > * { margin-bottom: 0; }  /* the grid gap handles spacing */
 .cash-card   { grid-column: 1; grid-row: 1; }
 #kpis        { grid-column: 2; grid-row: 1; }
-#summaryCard { grid-column: 3; grid-row: 1 / span 2; align-self: start; }
 #sheetCard   { grid-column: 1 / span 2; grid-row: 2; }
+#summaryCard { grid-column: 2; grid-row: 1; }
 @media (max-width: 900px) {
-  .dash { grid-template-columns: minmax(0, 1fr); }
-  .cash-card, #kpis, #summaryCard, #sheetCard { grid-column: 1; grid-row: auto; }
+  .dash, .dash-left { grid-template-columns: minmax(0, 1fr); }
+  .cash-card, #kpis, #sheetCard, #summaryCard { grid-column: 1; grid-row: auto; }
 }
 
 /* KPI cards live in the middle grid column: two sub-columns of stacked cards */
@@ -98,7 +106,7 @@ main { padding: 20px 24px 60px; }
 /* Cards & tables */
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-  margin-bottom: 20px; overflow: hidden;
+  overflow: hidden;
 }
 .card-head {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
