@@ -660,8 +660,13 @@ function wire() {
 function syncStickyOffset() {
   const root = document.documentElement.style;
   const topbarH = document.querySelector('.topbar').offsetHeight;
-  // sheet toolbar pins directly under the full-width top bar
+  const bar = document.querySelector('#sheetCard .card-head');
+  const sumHead = document.querySelector('#summaryCard .card-head');
+  // sheet toolbar + summary title bar pin under the top bar;
+  // each table's column header pins under its own bar
   root.setProperty('--bar-top', topbarH + 'px');
+  root.setProperty('--thead-top', (topbarH + bar.offsetHeight) + 'px');
+  root.setProperty('--sum-thead-top', (topbarH + sumHead.offsetHeight) + 'px');
 }
 
 window.addEventListener('resize', syncStickyOffset);

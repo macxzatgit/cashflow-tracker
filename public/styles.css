@@ -165,15 +165,36 @@ tr.unassigned-row td:first-child { color: var(--muted); }
    on one line; the wrap only kicks in when space is tight. */
 #summaryTable td:first-child { white-space: normal; }
 
-/* Data sheet: the toolbar pins under the full-width top bar. The table is wider
-   than its grid column at most screen widths, so it scrolls horizontally WITHIN
-   its own column - it must never bleed into the Monthly Summary beside it. */
+/* Monthly Summary: the title bar AND column header pin under the top bar too.
+   The card must be overflow:visible (like the sheet) so a hidden/scroll
+   container doesn't break sticky; the table-wrap clips with `clip` (which,
+   unlike hidden, is not a scroll container) so the header can still pin. */
+#summaryCard { overflow: visible; }
+#summaryCard .card-head {
+  position: sticky; top: var(--bar-top, 0px); z-index: 8;
+  background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
+}
+#summaryCard .table-wrap { overflow-x: clip; border-radius: 0 0 var(--radius) var(--radius); }
+#summaryCard thead th {
+  position: sticky; top: var(--sum-thead-top, 0px); z-index: 7;
+  background: #f8fafc;
+}
+
+/* Data sheet: the toolbar AND the column-header row pin under the full-width top
+   bar while you scroll the table. The wrapper uses `overflow-x: clip` (not auto):
+   clip stops the wide table bleeding into the Monthly Summary beside it, but -
+   unlike auto/hidden - it does NOT create a scroll container, so the sticky
+   header can still pin to the viewport. */
 #sheetCard { overflow: visible; }
 #sheetCard .card-head {
   position: sticky; top: var(--bar-top, 0px); z-index: 8;
   background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
 }
-#sheetCard .table-wrap { overflow-x: auto; border-radius: 0 0 var(--radius) var(--radius); }
+#sheetCard .table-wrap { overflow-x: clip; border-radius: 0 0 var(--radius) var(--radius); }
+#sheetCard thead th {
+  position: sticky; top: var(--thead-top, 0px); z-index: 7;
+  background: #f8fafc;
+}
 
 /* Tabs */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
