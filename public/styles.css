@@ -162,6 +162,9 @@ tr.unassigned-row td:first-child { color: var(--muted); }
 .cash-gap.pos { color: var(--green); }
 .cash-card .card-head .btn-mini { margin-left: auto; }
 
+#summaryCard.sum-collapsed #summaryTable { display: none; }
+#summaryCard.sum-collapsed .hint { display: none; }
+
 /* Tabs */
 .tabs { display: flex; gap: 6px; }
 .tab {

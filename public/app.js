@@ -19,6 +19,7 @@ const state = {
   editingLoc: null,     // location id being edited (null = adding)
   editingId: null,      // null = adding new
   pendingEntry: null,   // entry awaiting confirmation
+  sumCollapsed: localStorage.getItem('cf-sum-collapsed') === '1',
   collapsed: JSON.parse(localStorage.getItem('cf-collapsed') || '{}'),
 };
 
@@ -196,6 +197,21 @@ async function deleteLoc(id) {
   } catch (e) { alert(e.message); }
 }
 
+/* Whole-table collapse: manual toggle (persisted) + auto-collapse once the table
+   has scrolled fully behind the pinned top zone, auto-restore when it returns. */
+function summaryHiddenByScroll() {
+  const zone = document.querySelector('.top-zone');
+  if (getComputedStyle(zone).display === 'contents') return false; // narrow: nothing pinned
+  const zoneBottom = zone.getBoundingClientRect().bottom;
+  const card = $('#summaryCard').getBoundingClientRect();
+  return card.bottom < zoneBottom + 4; // table fully behind the pinned zone
+}
+function applySummaryCollapse() {
+  const hidden = state.sumCollapsed || summaryHiddenByScroll();
+  $('#summaryCard').classList.toggle('sum-collapsed', hidden);
+  $('#btnSumToggle').textContent = state.sumCollapsed ? 'Expand' : 'Collapse';
+}
+
 /* ---------- monthly summary ---------- */
 const GROUP_TITLES = { EMERG: 'EMERGENCIES', NEEDS: 'NEEDS', WANTS: 'WANTS', OTHER: 'UNPLANNED' };
 
@@ -285,6 +301,7 @@ function renderSummary() {
     });
   });
   wireDragAndDrop();
+  applySummaryCollapse();
 }
 
 /* Drag & drop: drag a row by its label onto another row to reorder, or onto a row
@@ -623,6 +640,13 @@ function wire() {
   $('#itemSave').onclick = addItem;
   $('#itemLabel').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
   $('#btnAddLoc').onclick = () => openLocModal(null);
+  $('#btnSumToggle').onclick = () => {
+    state.sumCollapsed = !state.sumCollapsed;
+    localStorage.setItem('cf-sum-collapsed', state.sumCollapsed ? '1' : '0');
+    applySummaryCollapse();
+  };
+  window.addEventListener('scroll', applySummaryCollapse, { passive: true });
+  window.addEventListener('resize', applySummaryCollapse);
   $('#locCancel').onclick = () => $('#locModal').close();
   $('#locSave').onclick = saveLoc;
   $('#locName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveLoc(); } });
