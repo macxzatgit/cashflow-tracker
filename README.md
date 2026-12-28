@@ -1,0 +1,84 @@
+# Cashflow Tracker
+
+A local, self-hosted expense & income tracker. Plain HTML/CSS/JavaScript frontend,
+Node.js backend using only built-in modules (`node:http`, `node:sqlite`) — **zero npm
+dependencies** — and a single SQLite file for all your data. Everything stays on your
+machine; nothing is sent anywhere.
+
+## Quick start
+
+```bat
+start.bat
+```
+
+That starts the server on http://localhost:8384 and opens your browser. (Or run
+`node server.js` manually.) The database is created automatically on first run at
+`data/cashflow.db`.
+
+### Optional: demo data
+
+To explore the app with example entries instead of an empty database:
+
+1. Start the server once (so the schema and default plan rows are created), then stop it.
+2. Run `node tools/seed_sample.js` — it fills two months of fictional income,
+   expenses, savings allocations and a sample budget.
+3. Start the server again.
+
+The seeder refuses to run if the database already contains transactions, so it can
+never overwrite real data.
+
+## Features
+
+- **Add income / expenses / savings allocations** with a confirmation dialog that
+  previews the impact on the month and on cash on hand before saving.
+  - *Income* and *Expense* affect expenses/budget as expected.
+  - *Saving* records "when did I move money into Emergency Fund / Wants Savings /
+    Savings": it reduces cash on hand but does **not** count as an expense.
+- **Monthly Summary** — a Plan vs Actual table grouped into EMERGENCIES / NEEDS /
+  WANTS / UNPLANNED with editable **Plan**, **15th** and **30th** columns (plan when
+  you will pay in each half of the month), computed **Actual** (hover to see the
+  real date split and the spent/saved breakdown) and **Left**.
+  - Drag any row to reorder it, or drop it onto another group to move it.
+  - Add your own items to any group; rename or remove them. New items and the
+    chosen order carry over to future months; each month keeps its own amounts.
+  - Expenses whose allocation category has no plan row are folded into the
+    UNPLANNED → **Others** row, so every peso is itemized.
+- **Data sheets** — separate Income / Expenses / Savings tabs with every encoded
+  entry, month/all-time scope, allocation-category filter, search, edit and delete.
+- **KPI cards** (sticky while scrolling): income, saved, expenses, remaining,
+  budget remaining, cash on hand (all-time).
+- Settings (gear button) for the monthly budget and the opening cash balance.
+
+## Project layout
+
+```
+server.js            Node server: static UI + REST API + SQLite (schema auto-migrates)
+start.bat            Launch server and open the browser
+public/              Frontend (index.html, styles.css, app.js)
+data/cashflow.db     Your database (git-ignored)
+tools/seed_sample.js Insert fictional demo data (only into an empty database)
+tools/import_excel.py  Private one-off importer (git-ignored)
+```
+
+## API (all JSON, on localhost:8384)
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/meta` | categories, budget, opening balance |
+| `GET /api/summary?month=YYYY-MM` | KPI totals + plan-vs-actual rows |
+| `GET/PUT /api/plans?month=` | read / update the month's plan amounts |
+| `POST /api/plans/items` | add a custom row to a group |
+| `PUT /api/plans/items/rename` | rename a row (keeps entries consistent) |
+| `DELETE /api/plans/items?month=&key=` | remove a row for the month |
+| `PUT /api/plans/move` | drag-and-drop reorder / move between groups |
+| `GET/POST /api/transactions` | list / create entries (`type=Income\|Expense\|Saving`, `month=`) |
+| `PUT/DELETE /api/transactions/:id` | edit / delete an entry |
+| `PUT /api/settings` | budget & opening balance |
+
+## Notes
+
+- The server binds to all interfaces, so other devices on your LAN can use it
+  (`http://<your-pc-ip>:8384`) while it is running.
+- To keep it running constantly: put a shortcut to `start.bat` in your Startup
+  folder (`Win+R` → `shell:startup`), or create a Task Scheduler task that runs
+  `node server.js` hidden at logon.

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cashflow Tracker</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Cashflow Tracker</h1>
+  <div class="month-nav">
+    <button id="prevMonth" title="Previous month">&#9664;</button>
+    <span id="monthLabel"></span>
+    <button id="nextMonth" title="Next month">&#9654;</button>
+  </div>
+  <div class="topbar-actions">
+    <button id="btnAdd" class="btn-primary">+ Add Entry</button>
+    <button id="btnSettings" class="btn-ghost" title="Settings">&#9881;</button>
+  </div>
+</header>
+
+<main>
+  <!-- KPI cards -->
+  <section id="kpis" class="kpis"></section>
+
+  <!-- Monthly summary -->
+  <section class="card">
+    <div class="card-head">
+      <h2>Monthly Summary — <span id="summaryMonth"></span></h2>
+      <span class="hint">Plan, 15th and 30th cells are editable (auto-saved). Drag a row by its label to reorder — or drop it onto another group to move it.</span>
+    </div>
+    <div class="table-wrap">
+      <table id="summaryTable">
+        <thead>
+          <tr><th>Category</th><th class="num" title="Total planned for the month">Plan</th><th class="num" title="Planned to be paid on/before the 15th">15th</th><th class="num" title="Planned to be paid after the 15th">30th</th><th class="num">Actual</th><th class="num">Left</th></tr>
+        </thead>
+        <tbody id="summaryBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Data sheets -->
+  <section class="card">
+    <div class="card-head">
+      <div class="tabs">
+        <button id="tabIncome" class="tab">Income</button>
+        <button id="tabExpense" class="tab">Expenses</button>
+        <button id="tabSaving" class="tab">Savings</button>
+      </div>
+      <div class="sheet-tools">
+        <select id="scopeSel">
+          <option value="month">This month</option>
+          <option value="all">All time</option>
+        </select>
+        <select id="allocFilter" title="Filter by Allocation Category">
+          <option value="">All alloc categories</option>
+        </select>
+        <input id="searchBox" type="search" placeholder="Search...">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="sheetTable">
+        <thead>
+          <tr><th>Date</th><th>Description</th><th>Category</th><th>Alloc Category</th><th class="num">Amount</th><th>Notes</th><th class="actions-col"></th></tr>
+        </thead>
+        <tbody id="sheetBody"></tbody>
+        <tfoot id="sheetFoot"></tfoot>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Add / Edit entry modal -->
+<dialog id="entryModal">
+  <form id="entryForm" method="dialog">
+    <h3 id="entryModalTitle">Add Entry</h3>
+    <div class="field-row">
+      <label>Entry Type
+        <div class="type-toggle">
+          <label class="type-opt"><input type="radio" name="entry_type" value="Income" required><span>Income</span></label>
+          <label class="type-opt"><input type="radio" name="entry_type" value="Expense" checked><span>Expense</span></label>
+          <label class="type-opt"><input type="radio" name="entry_type" value="Saving"><span>Saving</span></label>
+        </div>
+      </label>
+      <label>Date <input type="date" name="date" required></label>
+    </div>
+    <label>Description <input type="text" name="description" required placeholder="e.g. Salary (ESL Teaching)"></label>
+    <div class="field-row">
+      <label id="catLabel">Category <select name="category" required></select></label>
+      <label id="allocLabel">Allocation Category <select name="alloc_category"><option value="">—</option></select></label>
+    </div>
+    <label>Amount (₱) <input type="number" name="amount" step="0.01" min="0.01" required></label>
+    <label>Notes (optional) <input type="text" name="notes"></label>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" id="entryCancel">Cancel</button>
+      <button type="submit" class="btn-primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Confirmation modal -->
+<dialog id="confirmModal">
+  <h3 id="confirmTitle">Confirm entry</h3>
+  <dl id="confirmDetails" class="confirm-details"></dl>
+  <div id="confirmPreview" class="confirm-preview"></div>
+  <div class="modal-actions">
+    <button type="button" class="btn-ghost" id="confirmCancel">Cancel</button>
+    <button type="button" class="btn-primary" id="confirmOk">Confirm</button>
+  </div>
+</dialog>
+
+<!-- Add plan item modal -->
+<dialog id="itemModal">
+  <h3 id="itemModalTitle">Add item</h3>
+  <label>Item name <input type="text" id="itemLabel" placeholder="e.g. Gym Membership"></label>
+  <p class="hint">The item is added to this month and to all future months. When encoding an expense for it, pick the same name under Allocation Category.</p>
+  <div class="modal-actions">
+    <button type="button" class="btn-ghost" id="itemCancel">Cancel</button>
+    <button type="button" class="btn-primary" id="itemSave">Add item</button>
+  </div>
+</dialog>
+
+<!-- Settings modal -->
+<dialog id="settingsModal">
+  <h3>Settings</h3>
+  <label>Monthly budget (₱) <input type="number" id="setBudget" step="0.01" min="0"></label>
+  <label>Opening cash balance (₱) <input type="number" id="setOpening" step="0.01"></label>
+  <p class="hint">Opening balance = cash you had on hand before your first tracked entry.</p>
+  <div class="modal-actions">
+    <button type="button" class="btn-ghost" id="settingsCancel">Cancel</button>
+    <button type="button" class="btn-primary" id="settingsSave">Save</button>
+  </div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

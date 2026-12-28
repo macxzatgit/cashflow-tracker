@@ -1,0 +1,10 @@
+# Local database & personal data — never commit
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Personal one-off importer for a specific workbook
+tools/import_excel.py
+
+node_modules/
