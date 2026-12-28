@@ -15,6 +15,10 @@ That starts the server on http://localhost:8384 and opens your browser. (Or run
 `node server.js` manually.) The database is created automatically on first run at
 `data/cashflow.db`.
 
+The server runs **in that terminal window** — closing the window stops it; nothing
+lingers in the background. If you launch it again while it is already running,
+`start.bat` simply reuses the existing instance instead of crashing.
+
 ### Optional: demo data
 
 To explore the app with example entries instead of an empty database:
