@@ -218,7 +218,7 @@ tr.unassigned-row td:first-child { color: var(--muted); }
 .tab.active-income { background: var(--green-bg); border-color: var(--green); color: var(--green); }
 .tab.active-expense { background: var(--red-bg); border-color: var(--red); color: var(--red); }
 .tab.active-saving { background: var(--teal-bg); border-color: var(--teal); color: var(--teal); }
-.sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; margin-left: auto; }  /* tabs left; tools + Add Entry grouped at the right end */
 .sheet-tools select, .sheet-tools input {
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; background: #fff;
 }
