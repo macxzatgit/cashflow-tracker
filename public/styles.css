@@ -26,7 +26,7 @@ body {
 
 /* Top bar */
 .topbar {
-  display: flex; align-items: center; gap: 20px;
+  display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
   padding: 12px 24px;
   background: var(--card);
   border-bottom: 1px solid var(--line);
@@ -148,7 +148,7 @@ tr.drop-below td { box-shadow: inset 0 -3px 0 var(--blue); }
 tr.drop-into td { background: #dbeafe !important; }
 
 /* Cash on hand breakdown — list table */
-.cash-breakdown { padding: 4px 16px 12px; }
+.cash-breakdown { padding: 4px 16px 12px; overflow-x: auto; }
 .cash-table { width: 100%; }
 .cash-table th, .cash-table td { padding: 7px 12px; }
 .cash-table .actions-col { width: 70px; }
@@ -161,21 +161,18 @@ tr.unassigned-row td:first-child { color: var(--muted); }
 #summaryCard.sum-collapsed #summaryTable { display: none; }
 #summaryCard.sum-collapsed .hint { display: none; }
 
-/* Data sheet: the toolbar and column header pin under the full-width top bar.
-   No interior scroll box - the page scrolls and the sticky header stays visible. */
+/* Data sheet: the toolbar pins under the full-width top bar. The table is wider
+   than its grid column at most screen widths, so it scrolls horizontally WITHIN
+   its own column - it must never bleed into the Monthly Summary beside it. */
 #sheetCard { overflow: visible; }
 #sheetCard .card-head {
   position: sticky; top: var(--bar-top, 0px); z-index: 8;
   background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
 }
-#sheetCard .table-wrap { overflow: visible; border-radius: 0 0 var(--radius) var(--radius); }
-#sheetCard thead th {
-  position: sticky; top: var(--thead-top, 0px); z-index: 7;
-  background: #f8fafc;
-}
+#sheetCard .table-wrap { overflow-x: auto; border-radius: 0 0 var(--radius) var(--radius); }
 
 /* Tabs */
-.tabs { display: flex; gap: 6px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tab {
   border: 1px solid var(--line); background: var(--card); border-radius: 8px;
   padding: 6px 16px; cursor: pointer; font-weight: 600;
@@ -183,10 +180,11 @@ tr.unassigned-row td:first-child { color: var(--muted); }
 .tab.active-income { background: var(--green-bg); border-color: var(--green); color: var(--green); }
 .tab.active-expense { background: var(--red-bg); border-color: var(--red); color: var(--red); }
 .tab.active-saving { background: var(--teal-bg); border-color: var(--teal); color: var(--teal); }
-.sheet-tools { display: flex; gap: 8px; }
+.sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .sheet-tools select, .sheet-tools input {
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; background: #fff;
 }
+.sheet-tools select { min-width: 0; }   /* let the alloc dropdown truncate rather than overflow */
 .sheet-tools input { min-width: 200px; }
 
 /* Data sheet rows */

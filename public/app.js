@@ -661,10 +661,8 @@ function wire() {
 function syncStickyOffset() {
   const root = document.documentElement.style;
   const topbarH = document.querySelector('.topbar').offsetHeight;
-  const bar = document.querySelector('#sheetCard .card-head');
-  // sheet toolbar pins directly under the full-width top bar; header under the toolbar
+  // sheet toolbar pins directly under the full-width top bar
   root.setProperty('--bar-top', topbarH + 'px');
-  root.setProperty('--thead-top', (topbarH + bar.offsetHeight) + 'px');
 }
 
 window.addEventListener('resize', syncStickyOffset);
