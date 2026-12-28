@@ -666,10 +666,23 @@ function wire() {
 
 /* ---------- boot ---------- */
 function syncStickyOffset() {
-  document.documentElement.style.setProperty('--topbar-h', document.querySelector('.topbar').offsetHeight + 'px');
+  const root = document.documentElement.style;
+  const topbarH = document.querySelector('.topbar').offsetHeight;
+  root.setProperty('--topbar-h', topbarH + 'px');
   const zone = document.querySelector('.top-zone');
-  const zoneH = getComputedStyle(zone).display === 'contents' ? 0 : zone.offsetHeight;
-  document.documentElement.style.setProperty('--zone-h', zoneH + 'px');
+  const kpis = document.querySelector('#kpis');
+  const bar = document.querySelector('#sheetCard .card-head');
+  const narrow = getComputedStyle(zone).display === 'contents';
+  if (narrow) {
+    // stacked mode: only the KPI row pins above the sheet header
+    root.setProperty('--bar-top', '0px');
+    root.setProperty('--thead-top', (topbarH + kpis.offsetHeight) + 'px');
+  } else {
+    // side-by-side mode: zone (breakdown + KPIs) then the toolbar pin above the header
+    const z = zone.offsetHeight, b = bar.offsetHeight;
+    root.setProperty('--bar-top', (topbarH + z) + 'px');
+    root.setProperty('--thead-top', (topbarH + z + b) + 'px');
+  }
 }
 window.addEventListener('resize', syncStickyOffset);
 

@@ -169,8 +169,11 @@ tr.unassigned-row td:first-child { color: var(--muted); }
    overflow:visible on the card is required for sticky to work inside it. */
 #sheetCard { overflow: visible; }
 #sheetCard .card-head {
-  position: sticky; top: calc(var(--topbar-h, 60px) + var(--zone-h, 0px)); z-index: 8;
+  position: sticky; top: var(--bar-top, 0px); z-index: 8;
   background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
+}
+#sheetCard thead th {
+  position: sticky; top: var(--thead-top, 0px); z-index: 7;
 }
 #sheetCard .table-wrap { overflow-x: auto; overflow-y: hidden; border-radius: 0 0 var(--radius) var(--radius); }
 @media (max-width: 980px) {
