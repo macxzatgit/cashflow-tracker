@@ -670,19 +670,9 @@ function syncStickyOffset() {
   const topbarH = document.querySelector('.topbar').offsetHeight;
   root.setProperty('--topbar-h', topbarH + 'px');
   const zone = document.querySelector('.top-zone');
-  const kpis = document.querySelector('#kpis');
-  const bar = document.querySelector('#sheetCard .card-head');
   const narrow = getComputedStyle(zone).display === 'contents';
-  if (narrow) {
-    // stacked mode: only the KPI row pins above the sheet header
-    root.setProperty('--bar-top', '0px');
-    root.setProperty('--thead-top', (topbarH + kpis.offsetHeight) + 'px');
-  } else {
-    // side-by-side mode: zone (breakdown + KPIs) then the toolbar pin above the header
-    const z = zone.offsetHeight, b = bar.offsetHeight;
-    root.setProperty('--bar-top', (topbarH + z) + 'px');
-    root.setProperty('--thead-top', (topbarH + z + b) + 'px');
-  }
+  // sheet toolbar pins under the pinned zone (wide); static in narrow stacked mode
+  root.setProperty('--bar-top', narrow ? '0px' : (topbarH + zone.offsetHeight) + 'px');
 }
 window.addEventListener('resize', syncStickyOffset);
 

@@ -173,9 +173,11 @@ tr.unassigned-row td:first-child { color: var(--muted); }
   background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
 }
 #sheetCard thead th {
-  position: sticky; top: var(--thead-top, 0px); z-index: 7;
+  /* sticky inside the table wrap's own scrollport: the wrap scrolls vertically,
+     so the header pins to its top and never overlaps rows */
+  position: sticky; top: 0; z-index: 7;
 }
-#sheetCard .table-wrap { overflow-x: auto; overflow-y: hidden; border-radius: 0 0 var(--radius) var(--radius); }
+#sheetCard .table-wrap { overflow: auto; max-height: 72vh; border-radius: 0 0 var(--radius) var(--radius); }
 @media (max-width: 980px) {
   #sheetCard .card-head { position: static; }
 }
