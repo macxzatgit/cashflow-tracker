@@ -129,7 +129,6 @@ function renderBreakdown() {
   const rows = b.locations.map(l => `
     <tr>
       <td>${esc(l.name)}</td>
-      <td class="num">${fmt(l.opening)}</td>
       <td class="num ${l.balance < 0 ? 'neg' : ''}">${fmt(l.balance)}</td>
       <td class="actions-col row-actions">
         <button title="Rename or edit opening balance" data-editloc="${l.id}">&#9998;</button>
@@ -137,7 +136,7 @@ function renderBreakdown() {
       </td>
     </tr>`).join('');
   const empty = b.locations.length ? '' :
-    `<tr><td colspan="4" class="empty-msg">No locations yet — add one (e.g. Maribank, BPI Savings) and tag entries with it to split the cash on hand.</td></tr>`;
+    `<tr><td colspan="3" class="empty-msg">No locations yet — add one (e.g. Maribank, BPI Savings) and tag entries with it to split the cash on hand.</td></tr>`;
   const unTip = 'Unassigned = ledger cash on hand − location openings.&#10;' +
     'Ledger = opening balance ' + fmt(b.opening) + ' + net of all entries.&#10;' +
     'Location openings total ' + fmt(b.locOpenings) + '.&#10;' +
@@ -150,15 +149,15 @@ function renderBreakdown() {
     </div>` : '';
   $('#cashBreakdown').innerHTML = `
     <table class="cash-table">
-      <thead><tr><th>Location</th><th class="num">Opening</th><th class="num">Balance</th><th class="actions-col"></th></tr></thead>
+      <thead><tr><th>Location</th><th class="num">Balance</th><th class="actions-col"></th></tr></thead>
       <tbody>
         ${empty}${rows}
         <tr class="unassigned-row" title="${unTip}">
-          <td>Unassigned / opening</td><td class="num">&mdash;</td>
+          <td>Unassigned / opening</td>
           <td class="num ${b.unassigned < 0 ? 'neg' : ''}">${fmt(b.unassigned)}</td><td></td>
         </tr>
         <tr class="total-row" title="Sum of all location balances + unassigned = cash on hand (all-time)">
-          <td>= Cash on hand (all-time)</td><td class="num">&mdash;</td><td class="num">${fmt(b.total)}</td><td></td>
+          <td>= Cash on hand (all-time)</td><td class="num">${fmt(b.total)}</td><td></td>
         </tr>
       </tbody>
     </table>${gapNote}`;
