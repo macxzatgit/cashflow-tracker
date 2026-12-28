@@ -8,3 +8,6 @@ data/
 tools/import_excel.py
 
 node_modules/
+
+# Server runtime log
+*.log

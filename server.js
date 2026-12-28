@@ -158,6 +158,38 @@ const PLAN_TEMPLATE = [
     setC.run(n, 'alloc');
 }
 
+/* Migration: make future months follow the December 2026 Monthly Summary.
+   Copies December's items (with their Plan / 15th / 30th amounts) into the plan
+   template, then rebuilds every existing month after December from that template
+   so they all match December exactly. Runs once — guarded by a settings flag so
+   it never re-runs and clobbers plan edits made later. */
+{
+  const SOURCE = '2026-12';
+  const flag = db.prepare(`SELECT value FROM settings WHERE key='plan_template_source'`).get();
+  const hasSource = db.prepare(`SELECT 1 FROM monthly_plans WHERE month=? LIMIT 1`).get(SOURCE);
+  if ((!flag || flag.value !== SOURCE) && hasSource) {
+    db.exec('BEGIN');
+    try {
+      // 1. Template <- December (exact: items, labels, groups, order, amounts, splits).
+      db.exec(`DELETE FROM monthly_plans WHERE month='template'`);
+      db.prepare(`INSERT INTO monthly_plans (month,row_key,label,alloc_match,grp,sort,plan_amount,plan_15,plan_30)
+                  SELECT 'template', row_key, label, alloc_match, grp, sort, plan_amount, plan_15, plan_30
+                  FROM monthly_plans WHERE month=?`).run(SOURCE);
+      // 2. Rebuild every existing month after December from the new template.
+      const months = db.prepare(`SELECT DISTINCT month FROM monthly_plans WHERE month>? AND month<>'template'`)
+        .all(SOURCE).map(r => r.month);
+      const del = db.prepare(`DELETE FROM monthly_plans WHERE month=?`);
+      const ins = db.prepare(`INSERT INTO monthly_plans (month,row_key,label,alloc_match,grp,sort,plan_amount,plan_15,plan_30)
+                              SELECT ?, row_key, label, alloc_match, grp, sort, plan_amount, plan_15, plan_30 FROM monthly_plans WHERE month='template'`);
+      for (const m of months) { del.run(m); ins.run(m); }
+      db.prepare(`INSERT INTO settings (key,value) VALUES ('plan_template_source',?)
+                  ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(SOURCE);
+      db.exec('COMMIT');
+      console.log(`Migrated plans: template synced to ${SOURCE}; rebuilt ${months.length} future month(s) to match December.`);
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+}
+
 /* ---- helpers ---- */
 function getSetting(key, fallback = '0') {
   const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key);
@@ -202,8 +234,11 @@ function monthBounds(m) {
 function ensureMonthPlans(month) {
   const n = db.prepare('SELECT COUNT(*) c FROM monthly_plans WHERE month=?').get(month).c;
   if (n === 0) {
-    db.prepare(`INSERT INTO monthly_plans (month,row_key,label,alloc_match,grp,sort,plan_amount)
-             SELECT ?, row_key, label, alloc_match, grp, sort, plan_amount FROM monthly_plans WHERE month='template'`).run(month);
+    // Seed a brand-new month from the template, carrying the full plan setup
+    // (Plan total plus the 15th / 30th splits) so it starts identical to the
+    // reference month the template was synced from.
+    db.prepare(`INSERT INTO monthly_plans (month,row_key,label,alloc_match,grp,sort,plan_amount,plan_15,plan_30)
+             SELECT ?, row_key, label, alloc_match, grp, sort, plan_amount, plan_15, plan_30 FROM monthly_plans WHERE month='template'`).run(month);
   }
 }
 function validateTx(body) {

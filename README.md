@@ -43,8 +43,10 @@ never overwrite real data.
   you will pay in each half of the month), computed **Actual** (hover to see the
   real date split and the spent/saved breakdown) and **Left**.
   - Drag any row to reorder it, or drop it onto another group to move it.
-  - Add your own items to any group; rename or remove them. New items and the
-    chosen order carry over to future months; each month keeps its own amounts.
+  - Add your own items to any group; rename or remove them. Every future month
+    starts from a shared template — currently a full copy of the December 2026
+    summary (items, order and Plan / 15th / 30th amounts) — and each month's
+    numbers stay independently editable from there on.
   - Expenses whose allocation category has no plan row are folded into the
     UNPLANNED → **Others** row, so every peso is itemized.
 - **Cash on hand breakdown** — the top-left panel of the dashboard showing where
