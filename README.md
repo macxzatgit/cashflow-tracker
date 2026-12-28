@@ -82,3 +82,9 @@ tools/import_excel.py  Private one-off importer (git-ignored)
 - To keep it running constantly: put a shortcut to `start.bat` in your Startup
   folder (`Win+R` → `shell:startup`), or create a Task Scheduler task that runs
   `node server.js` hidden at logon.
+
+## Support
+
+If this project saves you time, consider buying me a coffee:
+
+[![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://buymeacoffee.com/deanslist1x)
