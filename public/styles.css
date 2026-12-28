@@ -54,7 +54,19 @@ body {
 }
 .btn-ghost:hover { background: var(--bg); }
 
-main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
+main { padding: 20px 24px 60px; }
+
+/* KPI cards + cash breakdown: breakdown left, cards right; stacked when narrow */
+.top-zone {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px; align-items: start; margin-bottom: 20px;
+}
+.top-zone .cash-card { order: 1; margin-bottom: 0; }
+.top-zone #kpis { order: 2; margin-bottom: 0; }
+@media (max-width: 980px) {
+  /* stack like before: sticky KPI row first, breakdown below */
+  .top-zone { display: contents; }
+}
 
 /* KPI cards — stick below the top bar while scrolling */
 .kpis {
@@ -125,25 +137,16 @@ tr.drop-above td { box-shadow: inset 0 3px 0 var(--blue); }
 tr.drop-below td { box-shadow: inset 0 -3px 0 var(--blue); }
 tr.drop-into td { background: #dbeafe !important; }
 
-/* Cash on hand breakdown chips */
-.cash-breakdown { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px; align-items: center; }
-.cash-chip {
-  display: flex; align-items: baseline; gap: 8px;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
-  padding: 8px 12px;
-}
-.cash-chip .cash-name { font-weight: 600; }
-.cash-chip .cash-val { font-weight: 700; font-variant-numeric: tabular-nums; }
-.cash-chip .cash-val.neg { color: var(--red); }
-.cash-chip .cash-open { color: var(--muted); font-size: 11px; }
-.cash-chip.empty { border-style: dashed; color: var(--muted); }
-.cash-chip.unassigned { border-style: dashed; }
-.cash-chip.total { background: var(--blue-bg); border-color: #bfdbfe; margin-left: auto; }
-.cash-chip .row-del, .cash-chip .row-move { visibility: visible; }
-.cash-card .card-head .btn-mini { margin-left: auto; }
-.cash-gap { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+/* Cash on hand breakdown — list table */
+.cash-breakdown { padding: 4px 16px 12px; }
+.cash-table { width: 100%; }
+.cash-table th, .cash-table td { padding: 7px 12px; }
+.cash-table .actions-col { width: 70px; }
+tr.unassigned-row td:first-child { color: var(--muted); }
+.cash-gap { font-size: 12px; color: var(--muted); margin-top: 8px; }
 .cash-gap.neg { color: var(--red); }
 .cash-gap.pos { color: var(--green); }
+.cash-card .card-head .btn-mini { margin-left: auto; }
 
 /* Tabs */
 .tabs { display: flex; gap: 6px; }

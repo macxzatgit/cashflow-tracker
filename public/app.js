@@ -118,30 +118,42 @@ function renderKpis() {
 function renderBreakdown() {
   const b = state.breakdown;
   if (!b) return;
-  const chips = b.locations.map(l => `
-    <div class="cash-chip" data-loc="${l.id}">
-      <span class="cash-name">${esc(l.name)}</span>
-      <span class="cash-val ${l.balance < 0 ? 'neg' : ''}">${fmt(l.balance)}</span>
-      <span class="cash-open" title="Opening balance">${fmt(l.opening)} opening</span>
-      <button class="row-move" data-editloc="${l.id}" title="Rename or edit opening balance">&#9998;</button>
-      <button class="row-del" data-delloc="${l.id}" title="Remove location (entries become unassigned)">&times;</button>
-    </div>`).join('');
+  const rows = b.locations.map(l => `
+    <tr>
+      <td>${esc(l.name)}</td>
+      <td class="num">${fmt(l.opening)}</td>
+      <td class="num ${l.balance < 0 ? 'neg' : ''}">${fmt(l.balance)}</td>
+      <td class="actions-col row-actions">
+        <button title="Rename or edit opening balance" data-editloc="${l.id}">&#9998;</button>
+        <button title="Remove location (entries become unassigned)" data-delloc="${l.id}">&#128465;</button>
+      </td>
+    </tr>`).join('');
+  const empty = b.locations.length ? '' :
+    `<tr><td colspan="4" class="empty-msg">No locations yet — add one (e.g. Maribank, BPI Savings) and tag entries with it to split the cash on hand.</td></tr>`;
+  const unTip = 'Unassigned = ledger cash on hand − location openings.&#10;' +
+    'Ledger = opening balance ' + fmt(b.opening) + ' + net of all entries.&#10;' +
+    'Location openings total ' + fmt(b.locOpenings) + '.&#10;' +
+    'A non-zero value means the ledger and your locations disagree by this amount.';
   const gapNote = Math.abs(b.unassigned) >= 0.005 ? `
     <div class="cash-gap ${b.unassigned < 0 ? 'neg' : 'pos'}">
       Ledger gap ${fmt(b.unassigned)}: locations hold ${fmt(b.locOpenings)} but the ledger
       (opening ${fmt(b.opening)} + net of all entries) explains ${fmt(b.total)}.
       Add the missing entry or correct an opening balance so both agree.
     </div>` : '';
-  $('#cashBreakdown').innerHTML =
-    (chips || `<div class="cash-chip empty">No locations yet — add one (e.g. Maribank, BPI Savings) and tag entries with it to split the cash on hand.</div>`) +
-    `<div class="cash-chip unassigned" title="Unassigned = ledger cash on hand − location openings.&#10;Ledger = opening balance ${fmt(b.opening)} + net of all entries.&#10;Location openings total ${fmt(b.locOpenings)}.&#10;A non-zero value means the ledger and your locations disagree by this amount.">
-       <span class="cash-name">Unassigned / opening</span>
-       <span class="cash-val ${b.unassigned < 0 ? 'neg' : ''}">${fmt(b.unassigned)}</span>
-     </div>
-     <div class="cash-chip total" title="Sum of all location balances + unassigned = cash on hand (all-time)">
-       <span class="cash-name">= Cash on hand (all-time)</span>
-       <span class="cash-val">${fmt(b.total)}</span>
-     </div>` + gapNote;
+  $('#cashBreakdown').innerHTML = `
+    <table class="cash-table">
+      <thead><tr><th>Location</th><th class="num">Opening</th><th class="num">Balance</th><th class="actions-col"></th></tr></thead>
+      <tbody>
+        ${empty}${rows}
+        <tr class="unassigned-row" title="${unTip}">
+          <td>Unassigned / opening</td><td class="num">&mdash;</td>
+          <td class="num ${b.unassigned < 0 ? 'neg' : ''}">${fmt(b.unassigned)}</td><td></td>
+        </tr>
+        <tr class="total-row" title="Sum of all location balances + unassigned = cash on hand (all-time)">
+          <td>= Cash on hand (all-time)</td><td class="num">&mdash;</td><td class="num">${fmt(b.total)}</td><td></td>
+        </tr>
+      </tbody>
+    </table>${gapNote}`;
   $('#cashBreakdown').querySelectorAll('[data-editloc]').forEach(btn =>
     btn.addEventListener('click', () => openLocModal(Number(btn.dataset.editloc))));
   $('#cashBreakdown').querySelectorAll('[data-delloc]').forEach(btn =>

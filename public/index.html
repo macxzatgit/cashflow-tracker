@@ -21,17 +21,18 @@
 </header>
 
 <main>
-  <!-- KPI cards -->
-  <section id="kpis" class="kpis"></section>
+  <!-- KPI cards + cash breakdown: breakdown left, cards right; stacked when narrow -->
+  <section class="top-zone">
+    <section id="kpis" class="kpis"></section>
 
-  <!-- Cash on hand breakdown -->
-  <section class="card cash-card">
-    <div class="card-head">
-      <h2>Cash on hand — where it is</h2>
-      <span class="hint">Tag entries with a location (bank / wallet / fund) to see where the money sits. Always adds up to the Cash on hand KPI.</span>
-      <button id="btnAddLoc" class="btn-mini" title="Add a location">+ location</button>
-    </div>
-    <div id="cashBreakdown" class="cash-breakdown"></div>
+    <section class="card cash-card">
+      <div class="card-head">
+        <h2>Cash on hand — where it is</h2>
+        <span class="hint">Tag entries with a location (bank / wallet / fund) to see where the money sits. Always adds up to the Cash on hand KPI.</span>
+        <button id="btnAddLoc" class="btn-mini" title="Add a location">+ location</button>
+      </div>
+      <div id="cashBreakdown" class="cash-breakdown"></div>
+    </section>
   </section>
 
   <!-- Monthly summary -->
