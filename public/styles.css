@@ -165,19 +165,19 @@ tr.unassigned-row td:first-child { color: var(--muted); }
 #summaryCard.sum-collapsed #summaryTable { display: none; }
 #summaryCard.sum-collapsed .hint { display: none; }
 
-/* Data sheet toolbar sticks under the pinned top zone while scrolling.
-   overflow:visible on the card is required for sticky to work inside it. */
+/* Data sheet: the toolbar and the column header pin under the pinned top zone.
+   The table has NO interior scroll box - the whole page scrolls, so the sticky
+   header pins to the viewport and stays visible below the toolbar at any width. */
 #sheetCard { overflow: visible; }
 #sheetCard .card-head {
   position: sticky; top: var(--bar-top, 0px); z-index: 8;
   background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
 }
+#sheetCard .table-wrap { overflow: visible; border-radius: 0 0 var(--radius) var(--radius); }
 #sheetCard thead th {
-  /* sticky inside the table wrap's own scrollport: the wrap scrolls vertically,
-     so the header pins to its top and never overlaps rows */
-  position: sticky; top: 0; z-index: 7;
+  position: sticky; top: var(--thead-top, 0px); z-index: 7;
+  background: #f8fafc;
 }
-#sheetCard .table-wrap { overflow: auto; max-height: 72vh; border-radius: 0 0 var(--radius) var(--radius); }
 @media (max-width: 980px) {
   #sheetCard .card-head { position: static; }
 }

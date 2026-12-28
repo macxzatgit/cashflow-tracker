@@ -113,6 +113,7 @@ function renderKpis() {
       <div class="label">${c.label}</div>
       <div class="value ${c.value < 0 ? 'neg' : ''}">${fmt(c.value)}</div>
     </div>`).join('');
+  syncStickyOffset(); // KPI re-layout can change the pinned zone's height
 }
 
 /* ---------- cash on hand breakdown ---------- */
@@ -159,7 +160,7 @@ function renderBreakdown() {
     btn.addEventListener('click', () => openLocModal(Number(btn.dataset.editloc))));
   $('#cashBreakdown').querySelectorAll('[data-delloc]').forEach(btn =>
     btn.addEventListener('click', () => deleteLoc(Number(btn.dataset.delloc))));
-  syncStickyOffset(); // zone height feeds the sheet toolbar's sticky offset
+  syncStickyOffset(); // zone height feeds the sheet toolbar + header sticky offsets
 }
 
 function openLocModal(id = null) {
@@ -670,11 +671,20 @@ function syncStickyOffset() {
   const topbarH = document.querySelector('.topbar').offsetHeight;
   root.setProperty('--topbar-h', topbarH + 'px');
   const zone = document.querySelector('.top-zone');
+  const kpis = document.querySelector('#kpis');
+  const bar = document.querySelector('#sheetCard .card-head');
   const narrow = getComputedStyle(zone).display === 'contents';
   // sheet toolbar pins under the pinned zone (wide); static in narrow stacked mode
   root.setProperty('--bar-top', narrow ? '0px' : (topbarH + zone.offsetHeight) + 'px');
+  // viewport line the sheet header row must stay visible under
+  root.setProperty('--thead-top', (narrow ? (topbarH + kpis.offsetHeight) : (topbarH + zone.offsetHeight + bar.offsetHeight)) + 'px');
 }
+
 window.addEventListener('resize', syncStickyOffset);
+// Recompute the sticky offsets whenever the pinned zone changes height
+// (adding/removing locations, KPI re-layout, async load), so the column-header
+// pin stays exactly below the toolbar at every scroll position and width.
+new ResizeObserver(syncStickyOffset).observe(document.querySelector('.top-zone'));
 
 (async function boot() {
   state.month = currentMonth();
