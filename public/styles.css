@@ -165,36 +165,41 @@ tr.unassigned-row td:first-child { color: var(--muted); }
    on one line; the wrap only kicks in when space is tight. */
 #summaryTable td:first-child { white-space: normal; }
 
-/* Monthly Summary: the title bar AND column header pin under the top bar too.
-   The card must be overflow:visible (like the sheet) so a hidden/scroll
-   container doesn't break sticky; the table-wrap clips with `clip` (which,
-   unlike hidden, is not a scroll container) so the header can still pin. */
+/* Monthly Summary: the title bar AND column header pin under the top bar too,
+   using the same clip / `.can-scroll` mechanism as the data sheet (see below). */
 #summaryCard { overflow: visible; }
 #summaryCard .card-head {
   position: sticky; top: var(--bar-top, 0px); z-index: 8;
   background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
 }
 #summaryCard .table-wrap { overflow-x: clip; border-radius: 0 0 var(--radius) var(--radius); }
+#summaryCard .table-wrap.can-scroll { overflow-x: auto; }
 #summaryCard thead th {
   position: sticky; top: var(--sum-thead-top, 0px); z-index: 7;
   background: #f8fafc;
 }
+#summaryCard .table-wrap.can-scroll thead th { position: static; }
 
 /* Data sheet: the toolbar AND the column-header row pin under the full-width top
-   bar while you scroll the table. The wrapper uses `overflow-x: clip` (not auto):
-   clip stops the wide table bleeding into the Monthly Summary beside it, but -
-   unlike auto/hidden - it does NOT create a scroll container, so the sticky
-   header can still pin to the viewport. */
+   bar while you scroll the table. The wrapper defaults to `overflow-x: clip`,
+   which stops the wide table bleeding into the Monthly Summary beside it and -
+   unlike auto/hidden - does NOT create a scroll container, so the sticky header
+   can pin to the viewport. When the table is wider than its grid column (narrow
+   screens or tight columns) app.js adds `.can-scroll`: the wrapper switches to
+   `overflow-x: auto` so every column stays reachable by scrolling, and the
+   header un-pins (sticky cannot pin inside a scroll container). */
 #sheetCard { overflow: visible; }
 #sheetCard .card-head {
   position: sticky; top: var(--bar-top, 0px); z-index: 8;
   background: var(--card); border-radius: var(--radius) var(--radius) 0 0;
 }
 #sheetCard .table-wrap { overflow-x: clip; border-radius: 0 0 var(--radius) var(--radius); }
+#sheetCard .table-wrap.can-scroll { overflow-x: auto; }
 #sheetCard thead th {
   position: sticky; top: var(--thead-top, 0px); z-index: 7;
   background: #f8fafc;
 }
+#sheetCard .table-wrap.can-scroll thead th { position: static; }
 
 /* Tabs */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }

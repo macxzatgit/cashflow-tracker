@@ -298,6 +298,7 @@ function renderSummary() {
   });
   wireDragAndDrop();
   applySummaryCollapse();
+  syncTableOverflow();
 }
 
 /* Drag & drop: drag a row by its label onto another row to reorder, or onto a row
@@ -451,6 +452,7 @@ function renderSheet() {
     const extra = (state.allocFilter || state.search.trim()) ? ' matching the filters' : '';
     $('#sheetBody').innerHTML = `<tr><td colspan="7" class="empty-msg">No ${state.tab === 'Saving' ? 'savings' : state.tab.toLowerCase()} entries${state.scope === 'month' ? ' for ' + monthLabel(state.month) : ''}${extra}.</td></tr>`;
     $('#sheetFoot').innerHTML = '';
+    syncTableOverflow();
     return;
   }
   $('#sheetBody').innerHTML = rows.map(t => {
@@ -477,6 +479,7 @@ function renderSheet() {
       <td colspan="4">Total (${rows.length} ${state.scope === 'month' ? 'entries this month' : 'entries, all time'})</td>
       <td class="num">${fmt(total)}</td><td colspan="2"></td>
     </tr>`;
+  syncTableOverflow();
 }
 function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
@@ -657,6 +660,17 @@ function wire() {
 }
 
 /* ---------- boot ---------- */
+/* When a table is wider than its grid column (narrow screens or tight columns),
+   mark its wrapper `.can-scroll` so CSS switches it to a horizontal scrollbar -
+   keeping every column reachable - and un-pins the sticky header (sticky cannot
+   pin inside a scroll container). When the table fits, the wrapper stays `clip`
+   so the header pins to the viewport. Measured, not guessed, so it adapts to
+   the data and the window size. */
+function syncTableOverflow() {
+  for (const wrap of document.querySelectorAll('#sheetCard .table-wrap, #summaryCard .table-wrap')) {
+    wrap.classList.toggle('can-scroll', wrap.scrollWidth > wrap.clientWidth + 1);
+  }
+}
 function syncStickyOffset() {
   const root = document.documentElement.style;
   const topbarH = document.querySelector('.topbar').offsetHeight;
@@ -667,6 +681,7 @@ function syncStickyOffset() {
   root.setProperty('--bar-top', topbarH + 'px');
   root.setProperty('--thead-top', (topbarH + bar.offsetHeight) + 'px');
   root.setProperty('--sum-thead-top', (topbarH + sumHead.offsetHeight) + 'px');
+  syncTableOverflow();
 }
 
 window.addEventListener('resize', syncStickyOffset);

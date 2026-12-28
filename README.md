@@ -60,7 +60,10 @@ never overwrite real data.
 - **Dashboard layout** — full-width top bar; a three-column grid with Cash on hand
   (left), KPI cards (middle) and the Monthly Summary as a tall right column that
   runs down beside the Income / Expenses / Savings table. Stacks to one column
-  below 900px.
+  below 900px. The sheet toolbar and its column-header row — and the Monthly
+  Summary header — stay pinned under the top bar while you scroll. When a table
+  is wider than its grid column (narrow screens), it scrolls horizontally within
+  that column so every entry stays reachable.
 - Settings (gear button) for the monthly budget and the opening cash balance.
 
 ## Project layout
