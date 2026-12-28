@@ -120,7 +120,7 @@ tr.section-row.collapsible:hover td { background: #dbeafe; }
 .pos { color: var(--green); }
 .neg { color: var(--red); }
 .plan-input {
-  width: 100px; text-align: right; border: 1px solid transparent; background: transparent;
+  width: 85px; text-align: right; border: 1px solid transparent; background: transparent;
   border-radius: 6px; padding: 4px 8px; font: inherit; font-variant-numeric: tabular-nums;
 }
 .plan-input:hover, .plan-input:focus { border-color: var(--blue); background: #fff; outline: none; }
@@ -160,6 +160,10 @@ tr.unassigned-row td:first-child { color: var(--muted); }
 
 #summaryCard.sum-collapsed #summaryTable { display: none; }
 #summaryCard.sum-collapsed .hint { display: none; }
+/* Let the category label wrap so the table can compress to its grid column
+   instead of forcing a horizontal scrollbar. On wide columns labels still sit
+   on one line; the wrap only kicks in when space is tight. */
+#summaryTable td:first-child { white-space: normal; }
 
 /* Data sheet: the toolbar pins under the full-width top bar. The table is wider
    than its grid column at most screen widths, so it scrolls horizontally WITHIN
