@@ -31,6 +31,7 @@ body {
   background: var(--card);
   border-bottom: 1px solid var(--line);
   position: sticky; top: 0; z-index: 10;
+  max-width: 1200px; margin-inline: auto; /* same comfortable width as main, centered */
 }
 .topbar h1 { font-size: 18px; margin: 0; }
 .month-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -54,7 +55,7 @@ body {
 }
 .btn-ghost:hover { background: var(--bg); }
 
-main { padding: 20px 24px 60px; }
+main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
 
 /* KPI cards + cash breakdown: breakdown left, cards right; stacked when narrow.
    The whole zone sticks under the top bar while scrolling (wide); in narrow mode
