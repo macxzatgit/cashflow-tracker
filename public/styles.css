@@ -141,6 +141,9 @@ tr.drop-into td { background: #dbeafe !important; }
 .cash-chip.total { background: var(--blue-bg); border-color: #bfdbfe; margin-left: auto; }
 .cash-chip .row-del, .cash-chip .row-move { visibility: visible; }
 .cash-card .card-head .btn-mini { margin-left: auto; }
+.cash-gap { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.cash-gap.neg { color: var(--red); }
+.cash-gap.pos { color: var(--green); }
 
 /* Tabs */
 .tabs { display: flex; gap: 6px; }

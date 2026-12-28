@@ -175,14 +175,24 @@ function cashBreakdown() {
   const locs = db.prepare('SELECT * FROM cash_locations ORDER BY sort, id').all();
   const netStmt = db.prepare(`SELECT COALESCE(SUM(CASE WHEN entry_type='Income' THEN amount ELSE -amount END),0) s
     FROM transactions WHERE cash_location=?`);
-  let sum = 0;
+  let sum = 0, taggedNet = 0;
   const locations = locs.map(l => {
-    const balance = l.opening_balance + netStmt.get(l.name).s;
+    const net = netStmt.get(l.name).s;
+    taggedNet += net;
+    const balance = l.opening_balance + net;
     sum += balance;
     return { id: l.id, name: l.name, opening: l.opening_balance, balance };
   });
-  const total = cashOnHandAllTime();
-  return { total, locations, unassigned: total - sum };
+  const totals = db.prepare(`SELECT entry_type, COALESCE(SUM(amount),0) s FROM transactions GROUP BY entry_type`).all();
+  const g = (t) => (totals.find(r => r.entry_type === t) || { s: 0 }).s;
+  const netAll = g('Income') - g('Expense') - g('Saving');
+  const opening = Number(getSetting('opening_balance'));
+  const total = opening + netAll;
+  return {
+    total, locations, unassigned: total - sum,
+    opening, untaggedNet: netAll - taggedNet,
+    locOpenings: locs.reduce((a, l) => a + l.opening_balance, 0),
+  };
 }
 function monthBounds(m) {
   const [y, mo] = m.split('-').map(Number);

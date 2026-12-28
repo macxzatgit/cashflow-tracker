@@ -126,16 +126,22 @@ function renderBreakdown() {
       <button class="row-move" data-editloc="${l.id}" title="Rename or edit opening balance">&#9998;</button>
       <button class="row-del" data-delloc="${l.id}" title="Remove location (entries become unassigned)">&times;</button>
     </div>`).join('');
+  const gapNote = Math.abs(b.unassigned) >= 0.005 ? `
+    <div class="cash-gap ${b.unassigned < 0 ? 'neg' : 'pos'}">
+      Ledger gap ${fmt(b.unassigned)}: locations hold ${fmt(b.locOpenings)} but the ledger
+      (opening ${fmt(b.opening)} + net of all entries) explains ${fmt(b.total)}.
+      Add the missing entry or correct an opening balance so both agree.
+    </div>` : '';
   $('#cashBreakdown').innerHTML =
     (chips || `<div class="cash-chip empty">No locations yet — add one (e.g. Maribank, BPI Savings) and tag entries with it to split the cash on hand.</div>`) +
-    `<div class="cash-chip unassigned">
+    `<div class="cash-chip unassigned" title="Unassigned = ledger cash on hand − location openings.&#10;Ledger = opening balance ${fmt(b.opening)} + net of all entries.&#10;Location openings total ${fmt(b.locOpenings)}.&#10;A non-zero value means the ledger and your locations disagree by this amount.">
        <span class="cash-name">Unassigned / opening</span>
        <span class="cash-val ${b.unassigned < 0 ? 'neg' : ''}">${fmt(b.unassigned)}</span>
      </div>
-     <div class="cash-chip total">
+     <div class="cash-chip total" title="Sum of all location balances + unassigned = cash on hand (all-time)">
        <span class="cash-name">= Cash on hand (all-time)</span>
        <span class="cash-val">${fmt(b.total)}</span>
-     </div>`;
+     </div>` + gapNote;
   $('#cashBreakdown').querySelectorAll('[data-editloc]').forEach(btn =>
     btn.addEventListener('click', () => openLocModal(Number(btn.dataset.editloc))));
   $('#cashBreakdown').querySelectorAll('[data-delloc]').forEach(btn =>
