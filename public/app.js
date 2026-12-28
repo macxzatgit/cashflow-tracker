@@ -159,6 +159,7 @@ function renderBreakdown() {
     btn.addEventListener('click', () => openLocModal(Number(btn.dataset.editloc))));
   $('#cashBreakdown').querySelectorAll('[data-delloc]').forEach(btn =>
     btn.addEventListener('click', () => deleteLoc(Number(btn.dataset.delloc))));
+  syncStickyOffset(); // zone height feeds the sheet toolbar's sticky offset
 }
 
 function openLocModal(id = null) {
@@ -666,6 +667,9 @@ function wire() {
 /* ---------- boot ---------- */
 function syncStickyOffset() {
   document.documentElement.style.setProperty('--topbar-h', document.querySelector('.topbar').offsetHeight + 'px');
+  const zone = document.querySelector('.top-zone');
+  const zoneH = getComputedStyle(zone).display === 'contents' ? 0 : zone.offsetHeight;
+  document.documentElement.style.setProperty('--zone-h', zoneH + 'px');
 }
 window.addEventListener('resize', syncStickyOffset);
 
