@@ -21,10 +21,8 @@
 </header>
 
 <main>
-  <!-- KPI cards + cash breakdown: breakdown left, cards right; stacked when narrow -->
-  <section class="top-zone">
-    <section id="kpis" class="kpis"></section>
-
+  <section class="dash">
+    <!-- Cash on hand breakdown — top-left -->
     <section class="card cash-card">
       <div class="card-head">
         <h2>Cash on hand — where it is</h2>
@@ -33,10 +31,12 @@
       </div>
       <div id="cashBreakdown" class="cash-breakdown"></div>
     </section>
-  </section>
 
-  <!-- Monthly summary -->
-  <section class="card" id="summaryCard">
+    <!-- KPI cards — top-middle -->
+    <section id="kpis" class="kpis"></section>
+
+    <!-- Monthly summary -->
+    <section class="card" id="summaryCard">
     <div class="card-head">
       <h2>Monthly Summary — <span id="summaryMonth"></span></h2>
       <span class="hint">Plan, 15th and 30th cells are editable (auto-saved). Drag a row by its label to reorder — or drop it onto another group to move it.</span>
@@ -52,35 +52,36 @@
     </div>
   </section>
 
-  <!-- Data sheets -->
-  <section class="card" id="sheetCard">
-    <div class="card-head">
-      <div class="tabs">
-        <button id="tabIncome" class="tab">Income</button>
-        <button id="tabExpense" class="tab">Expenses</button>
-        <button id="tabSaving" class="tab">Savings</button>
+    <!-- Data sheets -->
+    <section class="card" id="sheetCard">
+      <div class="card-head">
+        <div class="tabs">
+          <button id="tabIncome" class="tab">Income</button>
+          <button id="tabExpense" class="tab">Expenses</button>
+          <button id="tabSaving" class="tab">Savings</button>
+        </div>
+        <div class="sheet-tools">
+          <select id="scopeSel">
+            <option value="month">This month</option>
+            <option value="all">All time</option>
+          </select>
+          <select id="allocFilter" title="Filter by Allocation Category">
+            <option value="">All alloc categories</option>
+          </select>
+          <input id="searchBox" type="search" placeholder="Search...">
+        </div>
       </div>
-      <div class="sheet-tools">
-        <select id="scopeSel">
-          <option value="month">This month</option>
-          <option value="all">All time</option>
-        </select>
-        <select id="allocFilter" title="Filter by Allocation Category">
-          <option value="">All alloc categories</option>
-        </select>
-        <input id="searchBox" type="search" placeholder="Search...">
+      <div class="table-wrap">
+        <table id="sheetTable">
+          <thead>
+            <tr><th>Date</th><th>Description</th><th>Category</th><th>Alloc Category</th><th>Location</th><th class="num">Amount</th><th>Notes</th><th class="actions-col"></th></tr>
+          </thead>
+          <tbody id="sheetBody"></tbody>
+          <tfoot id="sheetFoot"></tfoot>
+        </table>
       </div>
-    </div>
-    <div class="table-wrap">
-      <table id="sheetTable">
-        <thead>
-          <tr><th>Date</th><th>Description</th><th>Category</th><th>Alloc Category</th><th>Location</th><th class="num">Amount</th><th>Notes</th><th class="actions-col"></th></tr>
-        </thead>
-        <tbody id="sheetBody"></tbody>
-        <tfoot id="sheetFoot"></tfoot>
-      </table>
-    </div>
-  </section>
+    </section>
+  </section><!-- /.dash -->
 </main>
 
 <!-- Add / Edit entry modal -->

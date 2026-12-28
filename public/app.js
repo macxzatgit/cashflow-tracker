@@ -119,7 +119,6 @@ function renderKpis() {
   $('#kpis').innerHTML = `
     <div class="kpi-col">${left}</div>
     <div class="kpi-col">${right}</div>`;
-  syncStickyOffset(); // KPI re-layout can change the pinned zone's height
 }
 
 /* ---------- cash on hand breakdown ---------- */
@@ -165,7 +164,6 @@ function renderBreakdown() {
     btn.addEventListener('click', () => openLocModal(Number(btn.dataset.editloc))));
   $('#cashBreakdown').querySelectorAll('[data-delloc]').forEach(btn =>
     btn.addEventListener('click', () => deleteLoc(Number(btn.dataset.delloc))));
-  syncStickyOffset(); // zone height feeds the sheet toolbar + header sticky offsets
 }
 
 function openLocModal(id = null) {
@@ -204,18 +202,9 @@ async function deleteLoc(id) {
   } catch (e) { alert(e.message); }
 }
 
-/* Whole-table collapse: manual toggle (persisted) + auto-collapse once the table
-   has scrolled fully behind the pinned top zone, auto-restore when it returns. */
-function summaryHiddenByScroll() {
-  const zone = document.querySelector('.top-zone');
-  if (getComputedStyle(zone).display === 'contents') return false; // narrow: nothing pinned
-  const zoneBottom = zone.getBoundingClientRect().bottom;
-  const card = $('#summaryCard').getBoundingClientRect();
-  return card.bottom < zoneBottom + 4; // table fully behind the pinned zone
-}
+/* Whole-table collapse: manual toggle, persisted across reloads. */
 function applySummaryCollapse() {
-  const hidden = state.sumCollapsed || summaryHiddenByScroll();
-  $('#summaryCard').classList.toggle('sum-collapsed', hidden);
+  $('#summaryCard').classList.toggle('sum-collapsed', state.sumCollapsed);
   $('#btnSumToggle').textContent = state.sumCollapsed ? 'Expand' : 'Collapse';
 }
 
@@ -652,8 +641,6 @@ function wire() {
     localStorage.setItem('cf-sum-collapsed', state.sumCollapsed ? '1' : '0');
     applySummaryCollapse();
   };
-  window.addEventListener('scroll', applySummaryCollapse, { passive: true });
-  window.addEventListener('resize', applySummaryCollapse);
   $('#locCancel').onclick = () => $('#locModal').close();
   $('#locSave').onclick = saveLoc;
   $('#locName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveLoc(); } });
@@ -674,22 +661,13 @@ function wire() {
 function syncStickyOffset() {
   const root = document.documentElement.style;
   const topbarH = document.querySelector('.topbar').offsetHeight;
-  root.setProperty('--topbar-h', topbarH + 'px');
-  const zone = document.querySelector('.top-zone');
-  const kpis = document.querySelector('#kpis');
   const bar = document.querySelector('#sheetCard .card-head');
-  const narrow = getComputedStyle(zone).display === 'contents';
-  // sheet toolbar pins under the pinned zone (wide); static in narrow stacked mode
-  root.setProperty('--bar-top', narrow ? '0px' : (topbarH + zone.offsetHeight) + 'px');
-  // viewport line the sheet header row must stay visible under
-  root.setProperty('--thead-top', (narrow ? (topbarH + kpis.offsetHeight) : (topbarH + zone.offsetHeight + bar.offsetHeight)) + 'px');
+  // sheet toolbar pins directly under the full-width top bar; header under the toolbar
+  root.setProperty('--bar-top', topbarH + 'px');
+  root.setProperty('--thead-top', (topbarH + bar.offsetHeight) + 'px');
 }
 
 window.addEventListener('resize', syncStickyOffset);
-// Recompute the sticky offsets whenever the pinned zone changes height
-// (adding/removing locations, KPI re-layout, async load), so the column-header
-// pin stays exactly below the toolbar at every scroll position and width.
-new ResizeObserver(syncStickyOffset).observe(document.querySelector('.top-zone'));
 
 (async function boot() {
   state.month = currentMonth();
