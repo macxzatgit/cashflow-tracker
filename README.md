@@ -47,16 +47,20 @@ never overwrite real data.
     chosen order carry over to future months; each month keeps its own amounts.
   - Expenses whose allocation category has no plan row are folded into the
     UNPLANNED → **Others** row, so every peso is itemized.
-- **Cash on hand breakdown** — a section between the KPI cards and the Monthly
-  Summary showing where the money sits: add locations (e.g. Maribank, BPI Savings),
+- **Cash on hand breakdown** — the top-left panel of the dashboard showing where
+  the money sits: add locations (e.g. Maribank, BPI Savings),
   give each an opening balance, and tag entries with a location. Each location's
   balance = opening + income − expenses − savings tagged to it; an *Unassigned /
   opening* row absorbs the rest so the chips always sum exactly to the Cash on
   hand KPI. Removing a location never deletes entries — they become unassigned.
 - **Data sheets** — separate Income / Expenses / Savings tabs with every encoded
   entry, month/all-time scope, allocation-category filter, search, edit and delete.
-- **KPI cards** (sticky while scrolling): income, saved, expenses, remaining,
-  budget remaining, cash on hand (all-time).
+- **KPI cards** — the middle panel of the dashboard: income, saved, expenses,
+  remaining, budget remaining, cash on hand (all-time).
+- **Dashboard layout** — full-width top bar; a three-column grid with Cash on hand
+  (left), KPI cards (middle) and the Monthly Summary as a tall right column that
+  runs down beside the Income / Expenses / Savings table. Stacks to one column
+  below 900px.
 - Settings (gear button) for the monthly budget and the opening cash balance.
 
 ## Project layout
