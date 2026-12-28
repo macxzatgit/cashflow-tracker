@@ -68,7 +68,7 @@ main { padding: 20px 24px 60px; }
 .top-zone .cash-card { order: 1; margin-bottom: 0; }
 .top-zone #kpis {
   order: 2; margin-bottom: 0; position: static; padding: 0;
-  grid-template-columns: repeat(2, 1fr);   /* 2x3 grid fills the column, no empty slots */
+  grid-template-columns: repeat(2, 1fr);   /* left column (cash + plan) | right column (actuals) */
 }
 .top-zone .kpi { padding: 16px 18px; }
 .top-zone .kpi .value { font-size: 24px; }
@@ -98,6 +98,10 @@ main { padding: 20px 24px 60px; }
 .kpi.expense .value { color: var(--red); }
 .kpi.saving .value { color: var(--teal); }
 .kpi.negative .value { color: var(--red); }
+
+/* Two KPI columns: left = cash on hand + plan (budget), right = this month's actuals.
+   Each column stacks its cards vertically; the grid places the two columns side by side. */
+.kpi-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 /* Cards & tables */
 .card {

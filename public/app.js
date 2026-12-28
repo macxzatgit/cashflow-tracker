@@ -100,19 +100,25 @@ function render() {
 /* ---------- KPI cards ---------- */
 function renderKpis() {
   const s = state.summary;
-  const cards = [
-    { label: 'Income this month', value: s.income, cls: 'income' },
-    { label: 'Saved this month', value: s.savings || 0, cls: 'saving' },
-    { label: 'Expenses this month', value: s.expenses, cls: 'expense' },
-    { label: 'Remaining', value: s.remaining, cls: s.remaining < 0 ? 'negative' : '' },
-    { label: 'Budget remaining', value: s.budgetRemaining, cls: s.budgetRemaining < 0 ? 'negative' : '' },
-    { label: 'Cash on hand (all-time)', value: s.cashOnHand, cls: s.cashOnHand < 0 ? 'negative' : '' },
-  ];
-  $('#kpis').innerHTML = cards.map(c => `
-    <div class="kpi ${c.cls}">
-      <div class="label">${c.label}</div>
-      <div class="value ${c.value < 0 ? 'neg' : ''}">${fmt(c.value)}</div>
-    </div>`).join('');
+  const card = (label, value, cls) => `
+    <div class="kpi ${cls}">
+      <div class="label">${label}</div>
+      <div class="value ${value < 0 ? 'neg' : ''}">${fmt(value)}</div>
+    </div>`;
+  // Left column: cash on hand on top, then the plan block (budget + budget remaining)
+  const left =
+    card('Cash on hand (all-time)', s.cashOnHand, s.cashOnHand < 0 ? 'negative' : '') +
+    card('Budget this month', s.budget, '') +
+    card('Budget remaining', s.budgetRemaining, s.budgetRemaining < 0 ? 'negative' : '');
+  // Right column: this month's actuals, top to bottom
+  const right =
+    card('Income this month', s.income, 'income') +
+    card('Saved this month', s.savings || 0, 'saving') +
+    card('Expenses this month', s.expenses, 'expense') +
+    card('Remaining this month', s.remaining, s.remaining < 0 ? 'negative' : '');
+  $('#kpis').innerHTML = `
+    <div class="kpi-col">${left}</div>
+    <div class="kpi-col">${right}</div>`;
   syncStickyOffset(); // KPI re-layout can change the pinned zone's height
 }
 
