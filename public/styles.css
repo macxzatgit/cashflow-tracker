@@ -125,6 +125,23 @@ tr.drop-above td { box-shadow: inset 0 3px 0 var(--blue); }
 tr.drop-below td { box-shadow: inset 0 -3px 0 var(--blue); }
 tr.drop-into td { background: #dbeafe !important; }
 
+/* Cash on hand breakdown chips */
+.cash-breakdown { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px; align-items: center; }
+.cash-chip {
+  display: flex; align-items: baseline; gap: 8px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 12px;
+}
+.cash-chip .cash-name { font-weight: 600; }
+.cash-chip .cash-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cash-chip .cash-val.neg { color: var(--red); }
+.cash-chip .cash-open { color: var(--muted); font-size: 11px; }
+.cash-chip.empty { border-style: dashed; color: var(--muted); }
+.cash-chip.unassigned { border-style: dashed; }
+.cash-chip.total { background: var(--blue-bg); border-color: #bfdbfe; margin-left: auto; }
+.cash-chip .row-del, .cash-chip .row-move { visibility: visible; }
+.cash-card .card-head .btn-mini { margin-left: auto; }
+
 /* Tabs */
 .tabs { display: flex; gap: 6px; }
 .tab {

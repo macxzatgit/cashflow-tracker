@@ -47,6 +47,12 @@ never overwrite real data.
     chosen order carry over to future months; each month keeps its own amounts.
   - Expenses whose allocation category has no plan row are folded into the
     UNPLANNED → **Others** row, so every peso is itemized.
+- **Cash on hand breakdown** — a section between the KPI cards and the Monthly
+  Summary showing where the money sits: add locations (e.g. Maribank, BPI Savings),
+  give each an opening balance, and tag entries with a location. Each location's
+  balance = opening + income − expenses − savings tagged to it; an *Unassigned /
+  opening* row absorbs the rest so the chips always sum exactly to the Cash on
+  hand KPI. Removing a location never deletes entries — they become unassigned.
 - **Data sheets** — separate Income / Expenses / Savings tabs with every encoded
   entry, month/all-time scope, allocation-category filter, search, edit and delete.
 - **KPI cards** (sticky while scrolling): income, saved, expenses, remaining,
@@ -70,6 +76,9 @@ tools/import_excel.py  Private one-off importer (git-ignored)
 |---|---|
 | `GET /api/meta` | categories, budget, opening balance |
 | `GET /api/summary?month=YYYY-MM` | KPI totals + plan-vs-actual rows |
+| `GET /api/cash/breakdown` | cash on hand split by location (+ unassigned residual) |
+| `GET/POST /api/cash/locations` | list / add cash locations (name, opening balance) |
+| `PUT/DELETE /api/cash/locations/:id` | rename (entries follow) / set opening / remove (entries unassigned) |
 | `GET/PUT /api/plans?month=` | read / update the month's plan amounts |
 | `POST /api/plans/items` | add a custom row to a group |
 | `PUT /api/plans/items/rename` | rename a row (keeps entries consistent) |

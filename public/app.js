@@ -14,6 +14,9 @@ const state = {
   meta: null,
   summary: null,
   txs: [],              // all transactions (client-filtered)
+  locations: [],        // cash location names (from /meta)
+  breakdown: null,      // cash-on-hand breakdown by location
+  editingLoc: null,     // location id being edited (null = adding)
   editingId: null,      // null = adding new
   pendingEntry: null,   // entry awaiting confirmation
   collapsed: JSON.parse(localStorage.getItem('cf-collapsed') || '{}'),
@@ -34,8 +37,18 @@ const apiJSON = (path, method, body) =>
 /* ---------- loading ---------- */
 async function loadMeta() {
   state.meta = await api('/meta');
+  state.locations = state.meta.locations || [];
   fillCategorySelects('Expense');
   fillAllocFilter();
+  fillLocationSelects();
+}
+function fillLocationSelects() {
+  const sel = $('#entryForm [name=cash_location]');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— unassigned —</option>';
+  for (const n of state.locations) sel.add(new Option(n, n));
+  if (cur && state.locations.includes(cur)) sel.value = cur;
 }
 function fillAllocFilter() {
   const sel = $('#allocFilter');
@@ -53,8 +66,12 @@ async function loadTxs() {
   state.txs = await api('/transactions');
   renderSheet();
 }
+async function loadBreakdown() {
+  state.breakdown = await api('/cash/breakdown');
+  renderBreakdown();
+}
 async function reloadAll() {
-  await Promise.all([loadSummary(), loadTxs()]);
+  await Promise.all([loadSummary(), loadTxs(), loadBreakdown()]);
 }
 
 /* ---------- month helpers ---------- */
@@ -95,6 +112,70 @@ function renderKpis() {
       <div class="label">${c.label}</div>
       <div class="value ${c.value < 0 ? 'neg' : ''}">${fmt(c.value)}</div>
     </div>`).join('');
+}
+
+/* ---------- cash on hand breakdown ---------- */
+function renderBreakdown() {
+  const b = state.breakdown;
+  if (!b) return;
+  const chips = b.locations.map(l => `
+    <div class="cash-chip" data-loc="${l.id}">
+      <span class="cash-name">${esc(l.name)}</span>
+      <span class="cash-val ${l.balance < 0 ? 'neg' : ''}">${fmt(l.balance)}</span>
+      <span class="cash-open" title="Opening balance">${fmt(l.opening)} opening</span>
+      <button class="row-move" data-editloc="${l.id}" title="Rename or edit opening balance">&#9998;</button>
+      <button class="row-del" data-delloc="${l.id}" title="Remove location (entries become unassigned)">&times;</button>
+    </div>`).join('');
+  $('#cashBreakdown').innerHTML =
+    (chips || `<div class="cash-chip empty">No locations yet — add one (e.g. Maribank, BPI Savings) and tag entries with it to split the cash on hand.</div>`) +
+    `<div class="cash-chip unassigned">
+       <span class="cash-name">Unassigned / opening</span>
+       <span class="cash-val ${b.unassigned < 0 ? 'neg' : ''}">${fmt(b.unassigned)}</span>
+     </div>
+     <div class="cash-chip total">
+       <span class="cash-name">= Cash on hand (all-time)</span>
+       <span class="cash-val">${fmt(b.total)}</span>
+     </div>`;
+  $('#cashBreakdown').querySelectorAll('[data-editloc]').forEach(btn =>
+    btn.addEventListener('click', () => openLocModal(Number(btn.dataset.editloc))));
+  $('#cashBreakdown').querySelectorAll('[data-delloc]').forEach(btn =>
+    btn.addEventListener('click', () => deleteLoc(Number(btn.dataset.delloc))));
+}
+
+function openLocModal(id = null) {
+  state.editingLoc = id;
+  const l = id && state.breakdown ? state.breakdown.locations.find(x => x.id === id) : null;
+  $('#locModalTitle').textContent = l ? `Edit "${l.name}"` : 'Add location';
+  $('#locName').value = l ? l.name : '';
+  $('#locOpening').value = l ? l.opening : 0;
+  $('#locSave').textContent = l ? 'Save changes' : 'Add location';
+  $('#locModal').showModal();
+  $('#locName').focus();
+  $('#locName').select();
+}
+
+async function saveLoc() {
+  const name = $('#locName').value.trim();
+  if (!name) return;
+  const opening = Number($('#locOpening').value);
+  try {
+    if (state.editingLoc) await apiJSON(`/cash/locations/${state.editingLoc}`, 'PUT', { name, opening_balance: opening });
+    else await apiJSON('/cash/locations', 'POST', { name, opening_balance: opening });
+    $('#locModal').close();
+    await loadMeta();        // keeps the entry-form dropdown in sync
+    await loadBreakdown();
+  } catch (e) { alert(e.message); }
+}
+
+async function deleteLoc(id) {
+  const l = state.breakdown.locations.find(x => x.id === id);
+  if (!l) return;
+  if (!confirm(`Remove location "${l.name}"?\nNothing is deleted — its entries simply become unassigned.`)) return;
+  try {
+    await api('/cash/locations/' + id, { method: 'DELETE' });
+    await loadMeta();
+    await loadBreakdown();
+  } catch (e) { alert(e.message); }
 }
 
 /* ---------- monthly summary ---------- */
@@ -326,7 +407,7 @@ function filteredTxs() {
   if (state.allocFilter) rows = rows.filter(t => t.alloc_category === state.allocFilter);
   const q = state.search.trim().toLowerCase();
   if (q) rows = rows.filter(t =>
-    [t.description, t.category, t.alloc_category, t.notes].join(' ').toLowerCase().includes(q));
+    [t.description, t.category, t.alloc_category, t.cash_location, t.notes].join(' ').toLowerCase().includes(q));
   return rows;
 }
 
@@ -337,7 +418,7 @@ function renderSheet() {
   $('#tabSaving').className = 'tab' + (state.tab === 'Saving' ? ' active-saving' : '');
   if (!rows.length) {
     const extra = (state.allocFilter || state.search.trim()) ? ' matching the filters' : '';
-    $('#sheetBody').innerHTML = `<tr><td colspan="7" class="empty-msg">No ${state.tab === 'Saving' ? 'savings' : state.tab.toLowerCase()} entries${state.scope === 'month' ? ' for ' + monthLabel(state.month) : ''}${extra}.</td></tr>`;
+    $('#sheetBody').innerHTML = `<tr><td colspan="8" class="empty-msg">No ${state.tab === 'Saving' ? 'savings' : state.tab.toLowerCase()} entries${state.scope === 'month' ? ' for ' + monthLabel(state.month) : ''}${extra}.</td></tr>`;
     $('#sheetFoot').innerHTML = '';
     return;
   }
@@ -351,6 +432,7 @@ function renderSheet() {
       <td class="desc">${esc(t.description)}</td>
       <td>${esc(t.category)}</td>
       <td>${allocCell}</td>
+      <td>${esc(t.cash_location) || '&mdash;'}</td>
       <td class="num ${cls}">${sign}${fmt(t.amount)}</td>
       <td class="desc">${esc(t.notes)}</td>
       <td class="actions-col row-actions">
@@ -362,7 +444,7 @@ function renderSheet() {
   const total = rows.reduce((s, t) => s + t.amount, 0);
   $('#sheetFoot').innerHTML = `
     <tr class="total-row">
-      <td colspan="4">Total (${rows.length} ${state.scope === 'month' ? 'entries this month' : 'entries, all time'})</td>
+      <td colspan="5">Total (${rows.length} ${state.scope === 'month' ? 'entries this month' : 'entries, all time'})</td>
       <td class="num">${fmt(total)}</td><td colspan="2"></td>
     </tr>`;
 }
@@ -377,11 +459,13 @@ function openEntryModal(tx) {
   const type = tx ? tx.entry_type : 'Expense';
   f.querySelector(`input[name=entry_type][value=${type}]`).checked = true;
   fillCategorySelects(type);
+  fillLocationSelects();
   if (tx) {
     f.querySelector('[name=date]').value = tx.date;
     f.querySelector('[name=description]').value = tx.description;
     f.querySelector('[name=category]').value = tx.category;
     f.querySelector('[name=alloc_category]').value = tx.alloc_category;
+    f.querySelector('[name=cash_location]').value = tx.cash_location || '';
     f.querySelector('[name=amount]').value = tx.amount;
     f.querySelector('[name=notes]').value = tx.notes;
   } else {
@@ -403,6 +487,7 @@ function entryFromForm() {
     alloc_category: f.querySelector('[name=alloc_category]').value,
     amount: Number(f.querySelector('[name=amount]').value),
     notes: f.querySelector('[name=notes]').value.trim(),
+    cash_location: f.querySelector('[name=cash_location]').value,
   };
 }
 
@@ -415,6 +500,7 @@ function showConfirm(entry) {
     <dt>Description</dt><dd>${esc(entry.description)}</dd>
     <dt>Category</dt><dd>${esc(entry.category)}</dd>
     <dt>Alloc Category</dt><dd>${esc(entry.alloc_category) || '—'}</dd>
+    <dt>Location</dt><dd>${esc(entry.cash_location) || '— unassigned —'}</dd>
     <dt>Amount</dt><dd>${fmt(entry.amount)}</dd>`;
   $('#confirmPreview').innerHTML = previewLines(entry).map(l => `<div>${l}</div>`).join('');
   $('#confirmModal').showModal();
@@ -518,6 +604,10 @@ function wire() {
   $('#itemCancel').onclick = () => $('#itemModal').close();
   $('#itemSave').onclick = addItem;
   $('#itemLabel').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
+  $('#btnAddLoc').onclick = () => openLocModal(null);
+  $('#locCancel').onclick = () => $('#locModal').close();
+  $('#locSave').onclick = saveLoc;
+  $('#locName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveLoc(); } });
   $('#settingsSave').onclick = async () => {
     try {
       await apiJSON('/settings', 'PUT', {
@@ -545,6 +635,7 @@ window.addEventListener('resize', syncStickyOffset);
     await loadMeta();
     render();
     await loadTxs();
+    await loadBreakdown();
   } catch (e) {
     document.body.insertAdjacentHTML('beforeend',
       `<p style="color:red;padding:20px">Failed to load: ${esc(e.message)}</p>`);

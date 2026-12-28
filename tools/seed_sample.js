@@ -28,15 +28,24 @@ for (let i = 1; i >= 0; i--) {
 }
 
 const tx = [];
-const add = (entry_type, mi, day, description, category, alloc_category, amount, notes = '') => {
+const hasLocCol = db.prepare('PRAGMA table_info(transactions)').all().some(c => c.name === 'cash_location');
+const L = (name) => (hasLocCol ? name : '');
+const add = (entry_type, mi, day, description, category, alloc_category, amount, notes = '', loc = '') => {
   const { y, m } = months[mi];
-  tx.push([entry_type, ymd(y, m, day), description, category, alloc_category, amount, notes]);
+  tx.push([entry_type, ymd(y, m, day), description, category, alloc_category, amount, notes, loc]);
 };
+
+// demo cash locations so the breakdown section is not empty in the demo
+if (hasLocCol) {
+  const insLoc = db.prepare('INSERT OR IGNORE INTO cash_locations (name, opening_balance, sort) VALUES (?,?,?)');
+  insLoc.run('Demo Bank', 20000, 1);
+  insLoc.run('Demo Wallet', 500, 2);
+}
 
 for (let mi = 0; mi < 2; mi++) {
   const salary = mi === 0 ? 26000 : 25000;
   // Income
-  add('Income', mi, 15, 'Salary (main job)', 'Active Income', '', salary);
+  add('Income', mi, 15, 'Salary (main job)', 'Active Income', '', salary, '', L('Demo Bank'));
   add('Income', mi, 30, 'Salary (side work)', 'Active Income', '', 6500);
   if (mi === 1) add('Income', mi, 10, 'Freelance project', 'Active Income', '', 8000);
   add('Income', mi, 5, 'Dividends', 'Passive Income', '', 1200);
@@ -50,12 +59,12 @@ for (let mi = 0; mi < 2; mi++) {
   add('Expense', mi, 8,  'Tuition fee', 'Child Education', 'Tuition', 2500);
   if (mi === 1) add('Expense', mi, 18, 'Eyeglasses repair', 'Medical Expenses', 'Glasses', 800);
   for (const [day, desc, amt] of [[3, 'Market run', 1250], [11, 'Market run', 980], [19, 'Market run', 1420], [26, 'Market run', 870]])
-    add('Expense', mi, day, desc, 'Food', 'Groceries', amt);
+    add('Expense', mi, day, desc, 'Food', 'Groceries', amt, '', L('Demo Wallet'));
   // Wants
   add('Expense', mi, 3,  'AI subscription', 'Entertainment', 'ChatGPT', 300);
   add('Expense', mi, 10, 'Music lesson', 'Child Education', 'Music Lesson', 1200);
-  add('Expense', mi, 28, 'Wants savings transfer', 'My Wants', 'Wants Savings', 2500);
-  add('Expense', mi, 28, 'General savings transfer', 'My Wants', 'Savings', 2900);
+  add('Expense', mi, 28, 'Wants savings transfer', 'My Wants', 'Wants Savings', 2500, '', L('Demo Bank'));
+  add('Expense', mi, 28, 'General savings transfer', 'My Wants', 'Savings', 2900, '', L('Demo Bank'));
   // Unplanned / others
   add('Expense', mi, 19, 'ATM withdrawal fee', 'Banking & Financial Fees', 'Others', 18);
   add('Expense', mi, 22, 'Miscellaneous', 'Entertainment', 'Others', 500);
@@ -65,10 +74,13 @@ for (let mi = 0; mi < 2; mi++) {
   add('Saving', mi, 28, 'Wants Savings allocation', 'Wants Savings', 'Wants Savings', 2000);
 }
 
-const ins = db.prepare(`INSERT INTO transactions (entry_type,date,description,category,alloc_category,amount,notes)
-                        VALUES (?,?,?,?,?,?,?)`);
+const ins = hasLocCol
+  ? db.prepare(`INSERT INTO transactions (entry_type,date,description,category,alloc_category,amount,notes,cash_location)
+                VALUES (?,?,?,?,?,?,?,?)`)
+  : db.prepare(`INSERT INTO transactions (entry_type,date,description,category,alloc_category,amount,notes)
+                VALUES (?,?,?,?,?,?,?)`);
 db.exec('BEGIN');
-for (const row of tx) ins.run(...row);
+for (const row of tx) ins.run(...(hasLocCol ? row : row.slice(0, 7)));
 db.exec('COMMIT');
 
 // sample budget / opening balance only when still at the fresh-install defaults

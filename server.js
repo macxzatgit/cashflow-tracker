@@ -39,6 +39,12 @@ CREATE TABLE IF NOT EXISTS monthly_plans (
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS categories (name TEXT PRIMARY KEY, kind TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cash_locations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  opening_balance REAL NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0
+);
 `);
 
 /* Migration: plan split columns (15th / 30th) added after initial release. */
@@ -76,6 +82,12 @@ CREATE TABLE IF NOT EXISTS categories (name TEXT PRIMARY KEY, kind TEXT NOT NULL
 {
   const r = db.prepare(`DELETE FROM monthly_plans WHERE row_key='others'`).run();
   if (r.changes) console.log(`Removed ${r.changes} legacy UNPLANNED row(s).`);
+}
+
+/* Migration: cash locations — tag entries with where the money sits (bank/wallet/fund). */
+{
+  const cols = db.prepare('PRAGMA table_info(transactions)').all().map(c => c.name);
+  if (!cols.includes('cash_location')) db.exec("ALTER TABLE transactions ADD COLUMN cash_location TEXT NOT NULL DEFAULT ''");
 }
 
 /* Migration: rename legacy row key hesha_glasses -> glasses. */
@@ -151,6 +163,27 @@ function getSetting(key, fallback = '0') {
   const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key);
   return r ? r.value : fallback;
 }
+/* Cash on hand = opening balance + income - expenses - savings (all-time). Single source of truth. */
+function cashOnHandAllTime() {
+  const all = db.prepare(`SELECT entry_type, COALESCE(SUM(amount),0) s FROM transactions GROUP BY entry_type`).all();
+  const g = (t) => (all.find(r => r.entry_type === t) || { s: 0 }).s;
+  return Number(getSetting('opening_balance')) + g('Income') - g('Expense') - g('Saving');
+}
+/* Where the cash is: per-location opening + net of its entries; the residual keeps the
+   breakdown summing exactly to cash on hand (unassigned opening + untagged entries). */
+function cashBreakdown() {
+  const locs = db.prepare('SELECT * FROM cash_locations ORDER BY sort, id').all();
+  const netStmt = db.prepare(`SELECT COALESCE(SUM(CASE WHEN entry_type='Income' THEN amount ELSE -amount END),0) s
+    FROM transactions WHERE cash_location=?`);
+  let sum = 0;
+  const locations = locs.map(l => {
+    const balance = l.opening_balance + netStmt.get(l.name).s;
+    sum += balance;
+    return { id: l.id, name: l.name, opening: l.opening_balance, balance };
+  });
+  const total = cashOnHandAllTime();
+  return { total, locations, unassigned: total - sum };
+}
 function monthBounds(m) {
   const [y, mo] = m.split('-').map(Number);
   const end = mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`;
@@ -172,6 +205,9 @@ function validateTx(body) {
   if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, 'Amount must be a positive number.');
   const alloc = String(t.alloc_category || '').trim();
   if (entryType === 'Saving' && !alloc) throw httpError(400, 'Saving entries need a fund (Allocation Category), e.g. Emergencies or Wants Savings.');
+  const loc = String(t.cash_location || '').trim();
+  if (loc && !db.prepare('SELECT 1 FROM cash_locations WHERE name=?').get(loc))
+    throw httpError(400, `Unknown cash location "${loc}". Add the location first.`);
   return {
     entry_type: entryType,
     date: t.date,
@@ -180,6 +216,7 @@ function validateTx(body) {
     alloc_category: entryType === 'Income' ? '' : alloc,
     amount,
     notes: String(t.notes || '').trim(),
+    cash_location: loc,
   };
 }
 function httpError(code, message) { const e = new Error(message); e.code = code; return e; }
@@ -245,7 +282,7 @@ function buildSummary(month) {
   return {
     month, income, expenses, savings, remaining: income - expenses,
     budget, budgetRemaining: budget - expenses,
-    cashOnHand: Number(getSetting('opening_balance')) + all.Income - all.Expense - all.Saving,
+    cashOnHand: cashOnHandAllTime(),
     allIncome: all.Income, allExpenses: all.Expense, allSavings: all.Saving, rows,
   };
 }
@@ -276,6 +313,7 @@ function handleApi(req, res, url) {
         allocCategories: [...allocSet].sort(),
         budget: Number(getSetting('budget')),
         openingBalance: Number(getSetting('opening_balance')),
+        locations: db.prepare('SELECT name FROM cash_locations ORDER BY sort, id').all().map(r => r.name),
       });
     }
     if (p === '/api/settings' && req.method === 'PUT') {
@@ -434,6 +472,60 @@ function handleApi(req, res, url) {
       if (r.changes === 0) throw httpError(404, 'Plan row not found.');
       return send({ ok: true });
     }
+    if (p === '/api/cash/breakdown' && req.method === 'GET') {
+      return send(cashBreakdown());
+    }
+    if (p === '/api/cash/locations' && req.method === 'GET') {
+      return send(db.prepare('SELECT * FROM cash_locations ORDER BY sort, id').all());
+    }
+    if (p === '/api/cash/locations' && req.method === 'POST') {
+      const b = await readBody();
+      const name = String(b.name || '').trim();
+      if (!name) throw httpError(400, 'Location name is required.');
+      if (db.prepare('SELECT 1 FROM cash_locations WHERE name=?').get(name))
+        throw httpError(409, `A location named "${name}" already exists.`);
+      let opening = 0;
+      if (b.opening_balance !== undefined && b.opening_balance !== null && b.opening_balance !== '') {
+        opening = Number(b.opening_balance);
+        if (!Number.isFinite(opening)) throw httpError(400, 'Opening balance must be a number.');
+      }
+      const sort = db.prepare('SELECT COALESCE(MAX(sort),0) m FROM cash_locations').get().m + 1;
+      const r = db.prepare('INSERT INTO cash_locations (name, opening_balance, sort) VALUES (?,?,?)').run(name, opening, sort);
+      return send({ ok: true, id: Number(r.lastInsertRowid), name, opening }, 201);
+    }
+    const ml = p.match(/^\/api\/cash\/locations\/(\d+)$/);
+    if (ml && req.method === 'PUT') {
+      const id = Number(ml[1]);
+      const row = db.prepare('SELECT * FROM cash_locations WHERE id=?').get(id);
+      if (!row) throw httpError(404, 'Location not found.');
+      const b = await readBody();
+      let name = row.name;
+      if (b.name !== undefined) {
+        name = String(b.name).trim();
+        if (!name) throw httpError(400, 'Location name is required.');
+        if (db.prepare('SELECT 1 FROM cash_locations WHERE name=? AND id<>?').get(name, id))
+          throw httpError(409, `A location named "${name}" already exists.`);
+      }
+      if (b.opening_balance !== undefined) {
+        const v = Number(b.opening_balance);
+        if (!Number.isFinite(v)) throw httpError(400, 'Opening balance must be a number.');
+        db.prepare('UPDATE cash_locations SET opening_balance=? WHERE id=?').run(v, id);
+      }
+      if (name !== row.name) {
+        // keep past entries pointed at the renamed location
+        db.prepare('UPDATE transactions SET cash_location=? WHERE cash_location=?').run(name, row.name);
+        db.prepare('UPDATE cash_locations SET name=? WHERE id=?').run(name, id);
+      }
+      return send({ ok: true, name });
+    }
+    if (ml && req.method === 'DELETE') {
+      const id = Number(ml[1]);
+      const row = db.prepare('SELECT * FROM cash_locations WHERE id=?').get(id);
+      if (!row) throw httpError(404, 'Location not found.');
+      db.prepare('UPDATE transactions SET cash_location=? WHERE cash_location=?').run('', row.name);
+      db.prepare('DELETE FROM cash_locations WHERE id=?').run(id);
+      return send({ ok: true });
+    }
     if (p === '/api/transactions' && req.method === 'GET') {
       const type = url.searchParams.get('type');
       const month = url.searchParams.get('month');
@@ -447,8 +539,8 @@ function handleApi(req, res, url) {
     }
     if (p === '/api/transactions' && req.method === 'POST') {
       const t = validateTx(await readBody());
-      const r = db.prepare(`INSERT INTO transactions (entry_type,date,description,category,alloc_category,amount,notes)
-                            VALUES (?,?,?,?,?,?,?)`).run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes);
+      const r = db.prepare(`INSERT INTO transactions (entry_type,date,description,category,alloc_category,amount,notes,cash_location)
+                            VALUES (?,?,?,?,?,?,?,?)`).run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes, t.cash_location);
       return send(db.prepare('SELECT * FROM transactions WHERE id=?').get(r.lastInsertRowid), 201);
     }
     const m = p.match(/^\/api\/transactions\/(\d+)$/);
@@ -457,8 +549,8 @@ function handleApi(req, res, url) {
       const existing = db.prepare('SELECT * FROM transactions WHERE id=?').get(id);
       if (!existing) throw httpError(404, 'Entry not found.');
       const t = validateTx(await readBody());
-      db.prepare(`UPDATE transactions SET entry_type=?,date=?,description=?,category=?,alloc_category=?,amount=?,notes=? WHERE id=?`)
-        .run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes, id);
+      db.prepare(`UPDATE transactions SET entry_type=?,date=?,description=?,category=?,alloc_category=?,amount=?,notes=?,cash_location=? WHERE id=?`)
+        .run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes, t.cash_location, id);
       return send(db.prepare('SELECT * FROM transactions WHERE id=?').get(id));
     }
     if (m && req.method === 'DELETE') {

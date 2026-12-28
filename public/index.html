@@ -24,6 +24,16 @@
   <!-- KPI cards -->
   <section id="kpis" class="kpis"></section>
 
+  <!-- Cash on hand breakdown -->
+  <section class="card cash-card">
+    <div class="card-head">
+      <h2>Cash on hand — where it is</h2>
+      <span class="hint">Tag entries with a location (bank / wallet / fund) to see where the money sits. Always adds up to the Cash on hand KPI.</span>
+      <button id="btnAddLoc" class="btn-mini" title="Add a location">+ location</button>
+    </div>
+    <div id="cashBreakdown" class="cash-breakdown"></div>
+  </section>
+
   <!-- Monthly summary -->
   <section class="card">
     <div class="card-head">
@@ -62,7 +72,7 @@
     <div class="table-wrap">
       <table id="sheetTable">
         <thead>
-          <tr><th>Date</th><th>Description</th><th>Category</th><th>Alloc Category</th><th class="num">Amount</th><th>Notes</th><th class="actions-col"></th></tr>
+          <tr><th>Date</th><th>Description</th><th>Category</th><th>Alloc Category</th><th>Location</th><th class="num">Amount</th><th>Notes</th><th class="actions-col"></th></tr>
         </thead>
         <tbody id="sheetBody"></tbody>
         <tfoot id="sheetFoot"></tfoot>
@@ -91,7 +101,10 @@
       <label id="allocLabel">Allocation Category <select name="alloc_category"><option value="">—</option></select></label>
     </div>
     <label>Amount (₱) <input type="number" name="amount" step="0.01" min="0.01" required></label>
-    <label>Notes (optional) <input type="text" name="notes"></label>
+    <div class="field-row">
+      <label>Location (where the money is) <select name="cash_location"><option value="">— unassigned —</option></select></label>
+      <label>Notes (optional) <input type="text" name="notes"></label>
+    </div>
     <div class="modal-actions">
       <button type="button" class="btn-ghost" id="entryCancel">Cancel</button>
       <button type="submit" class="btn-primary">Save</button>
@@ -118,6 +131,18 @@
   <div class="modal-actions">
     <button type="button" class="btn-ghost" id="itemCancel">Cancel</button>
     <button type="button" class="btn-primary" id="itemSave">Add item</button>
+  </div>
+</dialog>
+
+<!-- Add / edit cash location modal -->
+<dialog id="locModal">
+  <h3 id="locModalTitle">Add location</h3>
+  <label>Name <input type="text" id="locName" placeholder="e.g. Maribank, Palasave, BPI Savings"></label>
+  <label>Opening balance (₱) <input type="number" id="locOpening" step="0.01" value="0"></label>
+  <p class="hint">Opening balance = what was already in this location before your first tracked entry. Leave 0 if it starts empty. Removing a location never deletes entries — they simply become unassigned.</p>
+  <div class="modal-actions">
+    <button type="button" class="btn-ghost" id="locCancel">Cancel</button>
+    <button type="button" class="btn-primary" id="locSave">Add location</button>
   </div>
 </dialog>
 
