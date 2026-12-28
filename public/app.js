@@ -449,7 +449,7 @@ function renderSheet() {
   $('#tabSaving').className = 'tab' + (state.tab === 'Saving' ? ' active-saving' : '');
   if (!rows.length) {
     const extra = (state.allocFilter || state.search.trim()) ? ' matching the filters' : '';
-    $('#sheetBody').innerHTML = `<tr><td colspan="8" class="empty-msg">No ${state.tab === 'Saving' ? 'savings' : state.tab.toLowerCase()} entries${state.scope === 'month' ? ' for ' + monthLabel(state.month) : ''}${extra}.</td></tr>`;
+    $('#sheetBody').innerHTML = `<tr><td colspan="7" class="empty-msg">No ${state.tab === 'Saving' ? 'savings' : state.tab.toLowerCase()} entries${state.scope === 'month' ? ' for ' + monthLabel(state.month) : ''}${extra}.</td></tr>`;
     $('#sheetFoot').innerHTML = '';
     return;
   }
@@ -463,7 +463,6 @@ function renderSheet() {
       <td class="desc">${esc(t.description)}</td>
       <td>${esc(t.category)}</td>
       <td>${allocCell}</td>
-      <td>${esc(t.cash_location) || '&mdash;'}</td>
       <td class="num ${cls}">${sign}${fmt(t.amount)}</td>
       <td class="desc">${esc(t.notes)}</td>
       <td class="actions-col row-actions">
@@ -475,7 +474,7 @@ function renderSheet() {
   const total = rows.reduce((s, t) => s + t.amount, 0);
   $('#sheetFoot').innerHTML = `
     <tr class="total-row">
-      <td colspan="5">Total (${rows.length} ${state.scope === 'month' ? 'entries this month' : 'entries, all time'})</td>
+      <td colspan="4">Total (${rows.length} ${state.scope === 'month' ? 'entries this month' : 'entries, all time'})</td>
       <td class="num">${fmt(total)}</td><td colspan="2"></td>
     </tr>`;
 }
