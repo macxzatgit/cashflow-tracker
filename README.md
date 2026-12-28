@@ -67,7 +67,11 @@ never overwrite real data.
   to one column below 900px. The sheet toolbar and its column-header row — and
   the Monthly Summary header — stay pinned under the top bar while you scroll.
   When a table is wider than its grid column (narrow screens), it scrolls
-  horizontally within that column so every entry stays reachable.
+  horizontally within that column so every entry stays reachable. If the
+  Monthly Summary itself cannot fit its right column (a horizontal scrollbar
+  would show inside it), the dashboard switches to a stacked arrangement: the
+  summary spans the full width between the cash/KPI row and the data sheet
+  (re-checked on window resize).
 - Settings (gear button) for the monthly budget and the opening cash balance.
 
 ## Project layout

@@ -80,7 +80,26 @@ main { padding: 20px 24px 60px; }
 #summaryCard { grid-column: 2; grid-row: 1; }
 @media (max-width: 900px) {
   .dash, .dash-left { grid-template-columns: minmax(0, 1fr); }
-  .cash-card, #kpis, #sheetCard, #summaryCard { grid-column: 1; grid-row: auto; }
+  .dash-left { display: contents; }   /* cards become direct .dash items so rows below order them */
+  .cash-card, #kpis, #sheetCard, #summaryCard { grid-column: 1; }
+  /* keep the historic mobile reading order: cash, KPIs, summary, sheet */
+  .cash-card   { grid-row: 1; }
+  #kpis        { grid-row: 2; }
+  #summaryCard { grid-row: 3; }
+  #sheetCard   { grid-row: 4; }
+}
+/* When the Monthly Summary table cannot fit its right column (a horizontal
+   scrollbar would show inside it), app.js adds `.sum-stacked` to `.dash`:
+   the summary then spans the full width and sits BETWEEN the cash/KPI row
+   and the data sheet, instead of scrolling inside a narrow column. While
+   stacked the decision is frozen (no feedback loop); window resize re-checks. */
+@media (min-width: 901px) {
+  .dash.sum-stacked { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash.sum-stacked .dash-left { display: contents; }
+  .dash.sum-stacked .cash-card   { grid-column: 1; grid-row: 1; }
+  .dash.sum-stacked #kpis        { grid-column: 2; grid-row: 1; }
+  .dash.sum-stacked #summaryCard { grid-column: 1 / -1; grid-row: 2; }
+  .dash.sum-stacked #sheetCard   { grid-column: 1 / -1; grid-row: 3; }
 }
 
 /* KPI cards live in the middle grid column: two sub-columns of stacked cards */

@@ -670,6 +670,23 @@ function syncTableOverflow() {
   for (const wrap of document.querySelectorAll('#sheetCard .table-wrap, #summaryCard .table-wrap')) {
     wrap.classList.toggle('can-scroll', wrap.scrollWidth > wrap.clientWidth + 1);
   }
+  syncSummaryStack();
+}
+/* Stack the Monthly Summary full-width between the cash/KPI row and the data
+   sheet when its table overflows the two-column layout (i.e. when a horizontal
+   scrollbar would appear inside its column). While stacked we do NOT re-check:
+   going full-width removes the overflow, and re-checking would flip the layout
+   back and forth forever. Window resize clears the class first, so the next
+   check re-decides from the two-column geometry. */
+function syncSummaryStack() {
+  const dash = document.querySelector('.dash');
+  if (dash.classList.contains('sum-stacked')) return;
+  if (window.matchMedia('(max-width: 900px)').matches) return;
+  const wrap = document.querySelector('#summaryCard .table-wrap');
+  if (wrap.scrollWidth > wrap.clientWidth + 1) {
+    dash.classList.add('sum-stacked');
+    syncTableOverflow();   // re-measure both wraps now that the summary is full-width
+  }
 }
 function syncStickyOffset() {
   const root = document.documentElement.style;
@@ -684,7 +701,10 @@ function syncStickyOffset() {
   syncTableOverflow();
 }
 
-window.addEventListener('resize', syncStickyOffset);
+window.addEventListener('resize', () => {
+  document.querySelector('.dash').classList.remove('sum-stacked');  // re-decide from two-column geometry
+  syncStickyOffset();
+});
 
 (async function boot() {
   state.month = currentMonth();
