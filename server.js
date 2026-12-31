@@ -5,25 +5,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
-const PORT = 8384;
+const PORT = Number(process.env.CASHFLOW_PORT) || 8384;
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = path.join(ROOT, 'data');
-const DB_PATH = path.join(DATA_DIR, 'cashflow.db');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+const DB_PATH = process.env.CASHFLOW_DB || path.join(DATA_DIR, 'cashflow.db');
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  entry_type TEXT NOT NULL CHECK (entry_type IN ('Income','Expense','Saving')),
+  entry_type TEXT NOT NULL CHECK (entry_type IN ('Income','Expense','Saving','Transfer')),
   date TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT '',
   alloc_category TEXT NOT NULL DEFAULT '',
   amount REAL NOT NULL,
   notes TEXT NOT NULL DEFAULT '',
+  cash_location TEXT NOT NULL DEFAULT '',
+  to_location TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date);
@@ -44,6 +46,10 @@ CREATE TABLE IF NOT EXISTS cash_locations (
   name TEXT NOT NULL UNIQUE,
   opening_balance REAL NOT NULL DEFAULT 0,
   sort INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS monthly_budgets (
+  month TEXT PRIMARY KEY,
+  budget REAL NOT NULL DEFAULT 0
 );
 `);
 
@@ -122,6 +128,40 @@ CREATE TABLE IF NOT EXISTS cash_locations (
   }
 }
 
+/* Migration: transfers — add to_location and allow entry_type='Transfer'
+   (changing the CHECK constraint requires table recreation). Every existing
+   column/row is copied as-is; to_location keeps the destination location. */
+{
+  const cols = db.prepare('PRAGMA table_info(transactions)').all().map(c => c.name);
+  if (!cols.includes('to_location')) db.exec("ALTER TABLE transactions ADD COLUMN to_location TEXT NOT NULL DEFAULT ''");
+  const row = db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='transactions'`).get();
+  if (row && !row.sql.includes("'Transfer'")) {
+    db.exec('BEGIN');
+    try {
+      db.exec('ALTER TABLE transactions RENAME TO transactions_legacy');
+      db.exec(`CREATE TABLE transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_type TEXT NOT NULL CHECK (entry_type IN ('Income','Expense','Saving','Transfer')),
+        date TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT '',
+        alloc_category TEXT NOT NULL DEFAULT '',
+        amount REAL NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        cash_location TEXT NOT NULL DEFAULT '',
+        to_location TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`);
+      db.exec(`INSERT INTO transactions (id,entry_type,date,description,category,alloc_category,amount,notes,cash_location,to_location,created_at)
+               SELECT id,entry_type,date,description,category,alloc_category,amount,notes,cash_location,to_location,created_at FROM transactions_legacy`);
+      db.exec('DROP TABLE transactions_legacy');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date)');
+      db.exec('COMMIT');
+      console.log('Migrated transactions table: entry_type now supports "Transfer" and stores to_location.');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+}
+
 /* ---- Seed: plan template (mirrors the Excel Monthly Summary rows) ---- */
 const PLAN_TEMPLATE = [
   ['emergency_fund',   'Emergency Fund',        'Emergencies',                    'EMERG', 1,  0],
@@ -151,11 +191,6 @@ const PLAN_TEMPLATE = [
     'Debt Repayment', 'Emergency', 'Entertainment', 'Farm Expenses', 'Food', 'Home Maintenance',
     'Household Supplies', 'Medical Expenses', 'My Wants', 'Transportation & Vehicle Expenses', 'Utilities'])
     setC.run(n, 'expense');
-  for (const n of ['Emergencies', 'Groceries', 'Primary ISP', 'Secondary ISP', 'Electric Bill',
-    'Glasses', 'Tax', 'Tuition', 'Water - Tap', 'Water - Drinkable', 'ChatGPT',
-    'Music Lesson', 'Wants Savings', 'Savings', 'Others',
-    'Battery Payment (Next Month)', 'Gym', 'Tertiary ISP'])
-    setC.run(n, 'alloc');
 }
 
 /* Migration: make future months follow the December 2026 Monthly Summary.
@@ -190,6 +225,44 @@ const PLAN_TEMPLATE = [
   }
 }
 
+/* Migration: the legacy "Music Lesson" saving fund belongs to the Hesha Music Lesson
+   row. Allocation categories are stored as the plan row's alloc_match key; align the
+   legacy value with that row so the saving displays and totals under the right row.
+   Runs once, guarded by a settings flag. */
+{
+  const done = db.prepare(`SELECT value FROM settings WHERE key='migration_music_lesson_fund'`).get();
+  if (!done) {
+    const target = db.prepare(`SELECT alloc_match FROM monthly_plans WHERE month='template' AND row_key='music_lesson'`).get();
+    if (target && target.alloc_match && target.alloc_match !== 'Music Lesson') {
+      const r = db.prepare(`UPDATE transactions SET alloc_category=?,
+          category=CASE WHEN category='Music Lesson' THEN ? ELSE category END
+          WHERE entry_type='Saving' AND alloc_category='Music Lesson'`)
+        .run(target.alloc_match, target.alloc_match);
+      if (r.changes) console.log(`Migrated ${r.changes} "Music Lesson" saving(s) -> ${target.alloc_match}.`);
+    }
+    db.prepare(`INSERT INTO settings (key,value) VALUES ('migration_music_lesson_fund','1')
+                ON CONFLICT(key) DO UPDATE SET value='1'`).run();
+  }
+}
+
+/* Migration: per-month budgets (previously one global settings.budget).
+   Existing months all inherit the legacy global value once, so nothing changes
+   for them; from then on each month's budget is independent. */
+{
+  const done = db.prepare(`SELECT value FROM settings WHERE key='migration_monthly_budgets'`).get();
+  if (!done) {
+    const legacyRow = db.prepare(`SELECT value FROM settings WHERE key='budget'`).get();
+    const legacy = legacyRow && Number.isFinite(Number(legacyRow.value)) ? Number(legacyRow.value) : 0;
+    const months = db.prepare(`SELECT DISTINCT month FROM monthly_plans`).all().map(r => r.month);
+    if (!months.includes('template')) months.push('template');
+    const ins = db.prepare('INSERT OR IGNORE INTO monthly_budgets (month, budget) VALUES (?,?)');
+    for (const m of months) ins.run(m, legacy);
+    db.prepare(`INSERT INTO settings (key,value) VALUES ('migration_monthly_budgets','1')
+                ON CONFLICT(key) DO UPDATE SET value='1'`).run();
+    console.log(`Migrated monthly budgets: ${months.length} month(s) seeded from legacy budget ${legacy}.`);
+  }
+}
+
 /* ---- helpers ---- */
 function getSetting(key, fallback = '0') {
   const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key);
@@ -207,9 +280,12 @@ function cashBreakdown() {
   const locs = db.prepare('SELECT * FROM cash_locations ORDER BY sort, id').all();
   const netStmt = db.prepare(`SELECT COALESCE(SUM(CASE WHEN entry_type='Income' THEN amount ELSE -amount END),0) s
     FROM transactions WHERE cash_location=?`);
+  // Transfers store their source in cash_location (handled as an outflow above)
+  // and their destination in to_location (added as an inflow here).
+  const inStmt = db.prepare(`SELECT COALESCE(SUM(amount),0) s FROM transactions WHERE entry_type='Transfer' AND to_location=?`);
   let sum = 0, taggedNet = 0;
   const locations = locs.map(l => {
-    const net = netStmt.get(l.name).s;
+    const net = netStmt.get(l.name).s + inStmt.get(l.name).s;
     taggedNet += net;
     const balance = l.opening_balance + net;
     sum += balance;
@@ -231,6 +307,17 @@ function monthBounds(m) {
   const end = mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`;
   return { start: `${m}-01`, end };
 }
+/* A month's budget is its own row. A brand-new month inherits the nearest earlier
+   month's budget (falling back to the template, then 0) and is independent after that. */
+function ensureMonthBudget(month) {
+  const row = db.prepare('SELECT budget FROM monthly_budgets WHERE month=?').get(month);
+  if (row) return row.budget;
+  const prev = db.prepare(`SELECT budget FROM monthly_budgets WHERE month<>'template' AND month<? ORDER BY month DESC LIMIT 1`).get(month);
+  const tpl = db.prepare(`SELECT budget FROM monthly_budgets WHERE month='template'`).get();
+  const fallback = prev ? prev.budget : (tpl ? tpl.budget : 0);
+  db.prepare('INSERT OR IGNORE INTO monthly_budgets (month, budget) VALUES (?,?)').run(month, fallback);
+  return fallback;
+}
 function ensureMonthPlans(month) {
   const n = db.prepare('SELECT COUNT(*) c FROM monthly_plans WHERE month=?').get(month).c;
   if (n === 0) {
@@ -240,28 +327,41 @@ function ensureMonthPlans(month) {
     db.prepare(`INSERT INTO monthly_plans (month,row_key,label,alloc_match,grp,sort,plan_amount,plan_15,plan_30)
              SELECT ?, row_key, label, alloc_match, grp, sort, plan_amount, plan_15, plan_30 FROM monthly_plans WHERE month='template'`).run(month);
   }
+  ensureMonthBudget(month);
 }
 function validateTx(body) {
   const t = body || {};
   const entryType = t.entry_type;
-  if (!['Income', 'Expense', 'Saving'].includes(entryType)) throw httpError(400, 'Entry Type must be Income, Expense or Saving.');
+  const isTransfer = entryType === 'Transfer';
+  if (!['Income', 'Expense', 'Saving', 'Transfer'].includes(entryType))
+    throw httpError(400, 'Entry Type must be Income, Expense, Saving or Transfer.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) throw httpError(400, 'Date must be YYYY-MM-DD.');
   const amount = Number(t.amount);
   if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, 'Amount must be a positive number.');
   const alloc = String(t.alloc_category || '').trim();
-  if (entryType === 'Saving' && !alloc) throw httpError(400, 'Saving entries need a fund (Allocation Category), e.g. Emergencies or Wants Savings.');
+  if (entryType === 'Saving' && !alloc) throw httpError(400, 'Saving entries need a fund (Allocation Category), e.g. Emergency Fund or Wants Savings.');
   const loc = String(t.cash_location || '').trim();
-  if (loc && !db.prepare('SELECT 1 FROM cash_locations WHERE name=?').get(loc))
+  const toLoc = String(t.to_location || '').trim();
+  const locExists = (name) => !!db.prepare('SELECT 1 FROM cash_locations WHERE name=?').get(name);
+  if (isTransfer) {
+    if (!loc) throw httpError(400, 'Transfer needs a From location.');
+    if (!toLoc) throw httpError(400, 'Transfer needs a To location.');
+    if (loc === toLoc) throw httpError(400, 'Transfer To location must be different from the From location.');
+    if (!locExists(loc)) throw httpError(400, `Unknown cash location "${loc}". Add the location first.`);
+    if (!locExists(toLoc)) throw httpError(400, `Unknown cash location "${toLoc}". Add the location first.`);
+  } else if (loc && !locExists(loc)) {
     throw httpError(400, `Unknown cash location "${loc}". Add the location first.`);
+  }
   return {
     entry_type: entryType,
     date: t.date,
     description: String(t.description || '').trim(),
-    category: entryType === 'Saving' ? alloc : String(t.category || '').trim(),
-    alloc_category: entryType === 'Income' ? '' : alloc,
+    category: isTransfer ? '' : (entryType === 'Saving' ? alloc : String(t.category || '').trim()),
+    alloc_category: (entryType === 'Income' || isTransfer) ? '' : alloc,
     amount,
     notes: String(t.notes || '').trim(),
     cash_location: loc,
+    to_location: isTransfer ? toLoc : '',
   };
 }
 function httpError(code, message) { const e = new Error(message); e.code = code; return e; }
@@ -296,8 +396,8 @@ function buildSummary(month) {
       spent = r.e; spent15 = r.e15; saved = r.s; saved15 = r.s15;
     }
     const actual = spent + saved;
-    rows.push({ key: p.row_key, label: p.label, group: p.grp, plan: p.plan_amount,
-      plan15: p.plan_15, plan30: p.plan_30,
+    rows.push({ key: p.row_key, label: p.label, group: p.grp, allocMatch: p.alloc_match,
+      plan: p.plan_amount, plan15: p.plan_15, plan30: p.plan_30,
       actual15: spent15 + saved15, actual30: (spent - spent15) + (saved - saved15),
       spent, saved, actual, left: p.plan_amount - actual });
   }
@@ -318,12 +418,12 @@ function buildSummary(month) {
     otherRow.actual15 += un15; otherRow.actual30 += (unTotal - un15);
     otherRow.left = otherRow.plan - otherRow.actual;
   } else if (unTotal > 0) {
-    rows.push({ key: 'alloc_others', label: 'Others', group: 'OTHER', plan: 0,
+    rows.push({ key: 'alloc_others', label: 'Others', group: 'OTHER', allocMatch: 'Others', plan: 0,
       plan15: 0, plan30: 0, actual15: un15, actual30: unTotal - un15,
       spent: unTotal, saved: 0, actual: unTotal, left: -unTotal });
   }
 
-  const budget = Number(getSetting('budget'));
+  const budget = ensureMonthBudget(month);
   return {
     month, income, expenses, savings, remaining: income - expenses,
     budget, budgetRemaining: budget - expenses,
@@ -349,14 +449,9 @@ function handleApi(req, res, url) {
   (async () => {
     if (p === '/api/meta' && req.method === 'GET') {
       const cats = db.prepare('SELECT name, kind FROM categories ORDER BY name').all();
-      const extraAlloc = db.prepare(`SELECT DISTINCT alloc_category name FROM transactions WHERE alloc_category<>''`).all();
-      const allocSet = new Set(cats.filter(c => c.kind === 'alloc').map(c => c.name));
-      for (const e of extraAlloc) allocSet.add(e.name);
       return send({
         incomeCategories: cats.filter(c => c.kind === 'income').map(c => c.name),
         expenseCategories: cats.filter(c => c.kind === 'expense').map(c => c.name),
-        allocCategories: [...allocSet].sort(),
-        budget: Number(getSetting('budget')),
         openingBalance: Number(getSetting('opening_balance')),
         locations: db.prepare('SELECT name FROM cash_locations ORDER BY sort, id').all().map(r => r.name),
       });
@@ -364,9 +459,18 @@ function handleApi(req, res, url) {
     if (p === '/api/settings' && req.method === 'PUT') {
       const b = await readBody();
       const up = db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
-      if (b.budget !== undefined) { const v = Number(b.budget); if (!Number.isFinite(v)) throw httpError(400, 'Budget must be a number.'); up.run('budget', String(v)); }
       if (b.openingBalance !== undefined) { const v = Number(b.openingBalance); if (!Number.isFinite(v)) throw httpError(400, 'Opening balance must be a number.'); up.run('opening_balance', String(v)); }
-      return send({ ok: true, budget: Number(getSetting('budget')), openingBalance: Number(getSetting('opening_balance')) });
+      return send({ ok: true, openingBalance: Number(getSetting('opening_balance')) });
+    }
+    if (p === '/api/budget' && req.method === 'PUT') {
+      const b = await readBody();
+      if (!/^\d{4}-\d{2}$/.test(b.month || '')) throw httpError(400, 'month must be YYYY-MM.');
+      const budget = Number(b.budget);
+      if (!Number.isFinite(budget) || budget < 0) throw httpError(400, 'Budget must be a non-negative number.');
+      ensureMonthPlans(b.month);
+      db.prepare(`INSERT INTO monthly_budgets (month,budget) VALUES (?,?)
+                  ON CONFLICT(month) DO UPDATE SET budget=excluded.budget`).run(b.month, budget);
+      return send({ ok: true, month: b.month, budget });
     }
     if (p === '/api/summary' && req.method === 'GET') {
       const month = url.searchParams.get('month');
@@ -414,7 +518,6 @@ function handleApi(req, res, url) {
       // also seed the template so future months inherit this item (plan amounts start at 0)
       db.prepare(`INSERT OR IGNORE INTO monthly_plans (month,row_key,label,alloc_match,grp,sort,plan_amount,plan_15,plan_30)
                   VALUES ('template',?,?,?,?,100,0,0,0)`).run(key, label, label, b.group);
-      db.prepare('INSERT OR IGNORE INTO categories (name,kind) VALUES (?,?)').run(label, 'alloc');
       return send({ ok: true, key, label, group: b.group }, 201);
     }
     if (p === '/api/plans/move' && req.method === 'PUT') {
@@ -493,19 +596,10 @@ function handleApi(req, res, url) {
         const dup = db.prepare('SELECT 1 FROM monthly_plans WHERE month=? AND label=? AND row_key<>?').get(b.month, label, b.key);
         if (dup) throw httpError(409, `An item named "${label}" already exists for this month.`);
       }
+      // Labels are display names only; alloc_match is the stable key linking entries
+      // to plan rows, so renaming never rewrites transactions.
       db.prepare('UPDATE monthly_plans SET label=? WHERE month=? AND row_key=?').run(label, b.month, b.key);
       db.prepare(`UPDATE monthly_plans SET label=? WHERE month='template' AND row_key=?`).run(label, b.key);
-      // Custom items store alloc_match = label: keep entries, dropdown and categories consistent.
-      if (row.alloc_match === row.label) {
-        db.prepare('UPDATE monthly_plans SET alloc_match=? WHERE month=? AND row_key=?').run(label, b.month, b.key);
-        db.prepare(`UPDATE monthly_plans SET alloc_match=? WHERE month='template' AND row_key=?`).run(label, b.key);
-        db.prepare(`UPDATE transactions SET alloc_category=?,
-                    category=CASE WHEN category=? THEN ? ELSE category END
-                    WHERE alloc_category=?`).run(label, row.label, label, row.label);
-        const taken = db.prepare('SELECT 1 FROM categories WHERE name=?').get(label);
-        db.prepare('DELETE FROM categories WHERE name=?').run(row.label);
-        if (!taken) db.prepare('INSERT INTO categories (name,kind) VALUES (?,?)').run(label, 'alloc');
-      }
       return send({ ok: true, label });
     }
     if (p === '/api/plans/items' && req.method === 'DELETE') {
@@ -557,8 +651,9 @@ function handleApi(req, res, url) {
         db.prepare('UPDATE cash_locations SET opening_balance=? WHERE id=?').run(v, id);
       }
       if (name !== row.name) {
-        // keep past entries pointed at the renamed location
+        // keep past entries (including transfers' From and To) pointed at the renamed location
         db.prepare('UPDATE transactions SET cash_location=? WHERE cash_location=?').run(name, row.name);
+        db.prepare('UPDATE transactions SET to_location=? WHERE to_location=?').run(name, row.name);
         db.prepare('UPDATE cash_locations SET name=? WHERE id=?').run(name, id);
       }
       return send({ ok: true, name });
@@ -568,6 +663,7 @@ function handleApi(req, res, url) {
       const row = db.prepare('SELECT * FROM cash_locations WHERE id=?').get(id);
       if (!row) throw httpError(404, 'Location not found.');
       db.prepare('UPDATE transactions SET cash_location=? WHERE cash_location=?').run('', row.name);
+      db.prepare('UPDATE transactions SET to_location=? WHERE to_location=?').run('', row.name);
       db.prepare('DELETE FROM cash_locations WHERE id=?').run(id);
       return send({ ok: true });
     }
@@ -576,7 +672,7 @@ function handleApi(req, res, url) {
       const month = url.searchParams.get('month');
       let sql = 'SELECT * FROM transactions';
       const args = []; const where = [];
-      if (type && ['Income', 'Expense', 'Saving'].includes(type)) { where.push('entry_type=?'); args.push(type); }
+      if (type && ['Income', 'Expense', 'Saving', 'Transfer'].includes(type)) { where.push('entry_type=?'); args.push(type); }
       if (month && /^\d{4}-\d{2}$/.test(month)) { where.push("substr(date,1,7)=?"); args.push(month); }
       if (where.length) sql += ' WHERE ' + where.join(' AND ');
       sql += ' ORDER BY date DESC, id DESC';
@@ -584,8 +680,8 @@ function handleApi(req, res, url) {
     }
     if (p === '/api/transactions' && req.method === 'POST') {
       const t = validateTx(await readBody());
-      const r = db.prepare(`INSERT INTO transactions (entry_type,date,description,category,alloc_category,amount,notes,cash_location)
-                            VALUES (?,?,?,?,?,?,?,?)`).run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes, t.cash_location);
+      const r = db.prepare(`INSERT INTO transactions (entry_type,date,description,category,alloc_category,amount,notes,cash_location,to_location)
+                            VALUES (?,?,?,?,?,?,?,?,?)`).run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes, t.cash_location, t.to_location);
       return send(db.prepare('SELECT * FROM transactions WHERE id=?').get(r.lastInsertRowid), 201);
     }
     const m = p.match(/^\/api\/transactions\/(\d+)$/);
@@ -594,8 +690,8 @@ function handleApi(req, res, url) {
       const existing = db.prepare('SELECT * FROM transactions WHERE id=?').get(id);
       if (!existing) throw httpError(404, 'Entry not found.');
       const t = validateTx(await readBody());
-      db.prepare(`UPDATE transactions SET entry_type=?,date=?,description=?,category=?,alloc_category=?,amount=?,notes=?,cash_location=? WHERE id=?`)
-        .run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes, t.cash_location, id);
+      db.prepare(`UPDATE transactions SET entry_type=?,date=?,description=?,category=?,alloc_category=?,amount=?,notes=?,cash_location=?,to_location=? WHERE id=?`)
+        .run(t.entry_type, t.date, t.description, t.category, t.alloc_category, t.amount, t.notes, t.cash_location, t.to_location, id);
       return send(db.prepare('SELECT * FROM transactions WHERE id=?').get(id));
     }
     if (m && req.method === 'DELETE') {
@@ -634,4 +730,7 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
   serveStatic(res, url.pathname);
 });
-server.listen(PORT, () => console.log(`Cashflow Tracker running at http://localhost:${PORT}  (data: ${DB_PATH})`));
+if (require.main === module) {
+  server.listen(PORT, () => console.log(`Cashflow Tracker running at http://localhost:${PORT}  (data: ${DB_PATH})`));
+}
+module.exports = { server, db, DB_PATH };

@@ -86,7 +86,16 @@ db.exec('COMMIT');
 // sample budget / opening balance only when still at the fresh-install defaults
 const get = db.prepare('SELECT value FROM settings WHERE key=?');
 const set = db.prepare('UPDATE settings SET value=? WHERE key=? AND value=?');
+const legacyBudget = get.get('budget');
+const freshBudget = legacyBudget && legacyBudget.value === '0';
 set.run('30000', 'budget', '0');
+if (freshBudget && db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='monthly_budgets'`).get()) {
+  // Fresh install: monthly budgets start at 0 — apply the sample budget to the template and demo months.
+  db.prepare('UPDATE monthly_budgets SET budget=? WHERE budget=0').run(30000);
+  const insB = db.prepare('INSERT OR IGNORE INTO monthly_budgets (month,budget) VALUES (?,?)');
+  if (!db.prepare(`SELECT 1 FROM monthly_budgets WHERE month='template'`).get()) insB.run('template', 30000);
+  for (const { y, m } of months) insB.run(`${y}-${String(m).padStart(2, '0')}`, 30000);
+}
 set.run('50000', 'opening_balance', '0');
 
 const sum = (t) => db.prepare('SELECT COALESCE(SUM(amount),0) s FROM transactions WHERE entry_type=?').get(t).s;

@@ -7,7 +7,7 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 
 const state = {
   month: null,          // 'YYYY-MM'
-  tab: 'Expense',       // Income | Expense
+  tab: 'Income',        // Income | Expense | Saving | Transfer
   scope: 'month',       // month | all
   search: '',
   allocFilter: '',
@@ -39,33 +39,89 @@ const apiJSON = (path, method, body) =>
 async function loadMeta() {
   state.meta = await api('/meta');
   state.locations = state.meta.locations || [];
-  fillCategorySelects('Expense');
-  fillAllocFilter();
-  fillLocationSelects();
+  const type = state.tab || 'Income';
+  fillCategorySelects(type);
+  fillLocationSelects(type);
 }
-function fillLocationSelects() {
-  const sel = $('#entryForm [name=cash_location]');
-  if (!sel) return;
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">— unassigned —</option>';
-  for (const n of state.locations) sel.add(new Option(n, n));
-  if (cur && state.locations.includes(cur)) sel.value = cur;
+/* Location fields follow the entry type: one optional Location for Income /
+   Expense / Saving, or required From location + To location for Transfer. */
+function fillLocationSelects(entryType) {
+  const form = $('#entryForm');
+  const fromSel = form.querySelector('[name=cash_location]');
+  const toSel = form.querySelector('[name=to_location]');
+  if (!fromSel || !toSel) return;
+  const type = entryType || (form.querySelector('input[name=entry_type]:checked') || {}).value || 'Expense';
+  const isTransfer = type === 'Transfer';
+  const fill = (sel, placeholder) => {
+    const cur = sel.value;
+    sel.innerHTML = '';
+    sel.add(new Option(placeholder, ''));
+    for (const n of state.locations) sel.add(new Option(n, n));
+    sel.value = cur && state.locations.includes(cur) ? cur : '';
+    sel.setCustomValidity('');
+  };
+  fill(fromSel, isTransfer ? '— select location —' : '— unassigned —');
+  fill(toSel, '— select location —');
+  $('#locLabel').firstChild.textContent = isTransfer ? 'From location ' : 'Location (where the money is) ';
+  $('#toLocRow').style.display = isTransfer ? '' : 'none';
+  fromSel.required = isTransfer;
+  toSel.disabled = !isTransfer;
+  toSel.required = isTransfer;
+  if (!isTransfer) toSel.value = '';
+  else if (state.locations.length < 2)
+    fromSel.setCustomValidity('Transfers need at least two cash locations — add a location first.');
+}
+/* Monthly Summary rows are the single source of truth for allocation categories.
+   allocMatch is the stable key stored on entries; label is what the user sees. */
+function allocOptions() {
+  const rows = state.summary ? state.summary.rows : [];
+  const seen = new Set();
+  const opts = [];
+  for (const r of rows) {
+    if (!r.allocMatch || seen.has(r.allocMatch)) continue;
+    seen.add(r.allocMatch);
+    opts.push({ value: r.allocMatch, label: r.label });
+  }
+  return opts;
+}
+function allocLabel(value) {
+  if (!value) return '';
+  const hit = allocOptions().find(o => o.value === value);
+  return hit ? hit.label : value;
 }
 function fillAllocFilter() {
   const sel = $('#allocFilter');
+  const opts = allocOptions();
   const cur = state.allocFilter;
-  sel.innerHTML = '<option value="">All alloc categories</option>';
-  for (const a of state.meta.allocCategories) sel.add(new Option(a, a));
-  if (cur) sel.value = cur; // keep the active filter across reloads (e.g. after adding an item)
+  sel.innerHTML = '';
+  sel.add(new Option('', ''));
+  for (const o of opts) sel.add(new Option(o.label, o.value));
+  if (cur && opts.some(o => o.value === cur)) sel.value = cur; // keep the active filter across reloads
+  else { state.allocFilter = ''; sel.value = ''; }
+  updateAllocFilterUi();
+}
+/* The toolbar filter follows the active sheet: category on Expenses, fund on
+   Savings (alloc_category stores the fund), hidden on Income and Transfer. */
+function updateAllocFilterUi() {
+  const sel = $('#allocFilter');
+  const isIncome = state.tab === 'Income';
+  const isTransfer = state.tab === 'Transfer';
+  const isSaving = state.tab === 'Saving';
+  sel.style.display = (isIncome || isTransfer) ? 'none' : '';
+  sel.title = isSaving ? 'Filter by fund' : 'Filter by Category';
+  if (sel.options.length) sel.options[0].textContent = isSaving ? 'All funds' : 'All categories';
 }
 async function loadSummary() {
   state.summary = await api('/summary?month=' + state.month);
   renderKpis();
   renderSummary();
+  fillAllocFilter();
+  renderSheet();   // sheet labels resolve through the summary rows; re-render once they arrive
 }
 async function loadTxs() {
   state.txs = await api('/transactions');
   renderSheet();
+  if (state.summary) renderKpis();   // the Saved all-time breakdown is grouped from transactions
 }
 async function loadBreakdown() {
   state.breakdown = await api('/cash/breakdown');
@@ -79,6 +135,12 @@ async function reloadAll() {
 function currentMonth() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+/* Today's local date as YYYY-MM-DD (toISOString() would give the UTC date,
+   which is still yesterday between local midnight and the UTC offset). */
+function todayDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 function monthLabel(m) {
   const [y, mo] = m.split('-').map(Number);
@@ -98,16 +160,46 @@ function render() {
 }
 
 /* ---------- KPI cards ---------- */
+/* All-time savings grouped by location, in the cash-location list's order. */
+function savingsByLocation() {
+  const totals = new Map();
+  for (const t of state.txs) {
+    if (t.entry_type !== 'Saving') continue;
+    const loc = t.cash_location || '';
+    totals.set(loc, (totals.get(loc) || 0) + t.amount);
+  }
+  const out = [];
+  for (const name of state.locations) {
+    if (totals.has(name)) out.push({ name, amount: totals.get(name) });
+  }
+  for (const [name, amount] of totals) {
+    if (name && !state.locations.includes(name)) out.push({ name, amount });
+  }
+  if (totals.has('')) out.push({ name: 'Unassigned', amount: totals.get('') });
+  return out.filter(r => r.amount !== 0);
+}
+
 function renderKpis() {
   const s = state.summary;
-  const card = (label, value, cls) => `
-    <div class="kpi ${cls}">
+  const card = (label, value, cls, tip = '') => `
+    <div class="kpi ${cls}${tip ? ' has-tip' : ''}"${tip ? ' tabindex="0"' : ''}>
       <div class="label">${label}</div>
-      <div class="value ${value < 0 ? 'neg' : ''}">${fmt(value)}</div>
+      <div class="value ${value < 0 ? 'neg' : ''}">${fmt(value)}</div>${tip}
     </div>`;
-  // Left column: cash on hand on top, then the plan block (budget + budget remaining)
+  const savedAll = s.allSavings || 0;
+  const breakdown = savingsByLocation();
+  const savedTip = `
+      <div class="kpi-tip" role="tooltip">
+        <div class="tip-title">Saved all-time — where it is</div>
+        ${breakdown.length
+          ? breakdown.map(l => `<div class="tip-row"><span>${esc(l.name)}</span><span>${fmt(l.amount)}</span></div>`).join('')
+          : '<div class="tip-empty">No savings recorded yet.</div>'}
+        <div class="tip-row tip-total"><span>Total saved</span><span>${fmt(savedAll)}</span></div>
+      </div>`;
+  // Left column: all-time figures on top (cash on hand, saved), then the plan block
   const left =
     card('Cash on hand (all-time)', s.cashOnHand, s.cashOnHand < 0 ? 'negative' : '') +
+    card('Saved all-time', savedAll, 'saving', savedTip) +
     card('Budget this month', s.budget, '') +
     card('Budget remaining', s.budgetRemaining, s.budgetRemaining < 0 ? 'negative' : '');
   // Right column: this month's actuals, top to bottom
@@ -187,6 +279,7 @@ async function saveLoc() {
     else await apiJSON('/cash/locations', 'POST', { name, opening_balance: opening });
     $('#locModal').close();
     await loadMeta();        // keeps the entry-form dropdown in sync
+    await loadTxs();         // renamed locations update entries (including transfers)
     await loadBreakdown();
   } catch (e) { alert(e.message); }
 }
@@ -198,6 +291,7 @@ async function deleteLoc(id) {
   try {
     await api('/cash/locations/' + id, { method: 'DELETE' });
     await loadMeta();
+    await loadTxs();
     await loadBreakdown();
   } catch (e) { alert(e.message); }
 }
@@ -227,10 +321,20 @@ function renderSummary() {
     </tr>`;
 
   let html = '';
-  // Budget row only — income/expenses/remaining live in the KPI cards above
+  // Budget row only — income/expenses/remaining live in the KPI cards above.
+  // The Plan cell is this month's budget: editable and auto-saved per month.
   let sumP15 = 0, sumP30 = 0;
   for (const r of s.rows) { sumP15 += r.plan15 || 0; sumP30 += r.plan30 || 0; }
-  html += sectionRow('BUDGET THIS MONTH', s.budget, sumP15, sumP30, s.expenses, s.budgetRemaining);
+  html += `<tr class="section-row">
+    <td>BUDGET THIS MONTH</td>
+    <td class="num"><input class="budget-input" type="number" step="0.01" min="0"
+         value="${s.budget}" title="Monthly budget — editable and auto-saved for this month"
+         aria-label="Monthly budget for ${monthLabel(state.month)}"></td>
+    <td class="num">${fmt(sumP15)}</td>
+    <td class="num">${fmt(sumP30)}</td>
+    <td class="num">${fmt(s.expenses)}</td>
+    <td class="num ${s.budgetRemaining < 0 ? 'neg' : 'pos'}">${fmt(s.budgetRemaining)}</td>
+  </tr>`;
 
   for (const g of ['EMERG', 'NEEDS', 'WANTS', 'OTHER']) {
     const rows = byGroup[g];
@@ -281,6 +385,9 @@ function renderSummary() {
   $('#summaryBody').querySelectorAll('.plan-input').forEach(inp => {
     inp.addEventListener('change', savePlans);
   });
+  // Monthly budget (this month only): auto-save on change
+  const budgetInp = $('#summaryBody .budget-input');
+  if (budgetInp) budgetInp.addEventListener('change', saveBudget);
   // Add item buttons
   $('#summaryBody').querySelectorAll('[data-additem]').forEach(btn => {
     btn.addEventListener('click', () => openItemModal(btn.dataset.additem));
@@ -378,6 +485,22 @@ async function savePlans() {
   } catch (e) { alert(e.message); loadSummary(); }
 }
 
+/* Monthly budget belongs to the month being viewed (edited in the summary row). */
+async function saveBudget() {
+  const inp = $('#summaryBody .budget-input');
+  if (!inp) return;
+  const budget = Number(inp.value) || 0;
+  if (!Number.isFinite(budget) || budget < 0) {
+    alert('Budget must be a non-negative number.');
+    await loadSummary();
+    return;
+  }
+  try {
+    await apiJSON('/budget', 'PUT', { month: state.month, budget });
+    await loadSummary();
+  } catch (e) { alert(e.message); loadSummary(); }
+}
+
 function openItemModal(group, row = null) {
   state.itemGroup = group;
   state.renamingKey = row ? row.key : null;
@@ -421,25 +544,40 @@ function fillCategorySelects(entryType) {
   catSel.innerHTML = '';
   allocSel.innerHTML = '';
   const isSaving = entryType === 'Saving';
-  $('#catLabel').style.display = isSaving ? 'none' : '';
-  $('#allocLabel').firstChild.textContent = isSaving ? 'Fund (Allocation Category) ' : 'Allocation Category ';
-  const cats = entryType === 'Income' ? state.meta.incomeCategories : state.meta.expenseCategories;
-  if (!isSaving) for (const c of cats) catSel.add(new Option(c, c));
-  if (isSaving) {
-    for (const a of state.meta.allocCategories) allocSel.add(new Option(a, a));
-  } else {
-    allocSel.add(new Option('—', ''));
-    for (const a of state.meta.allocCategories) allocSel.add(new Option(a, a));
+  const isIncome = entryType === 'Income';
+  const isTransfer = entryType === 'Transfer';
+  // Income keeps its income Category; Expenses and Savings use the Monthly
+  // Summary rows as their single Category / Fund field; Transfer has neither
+  // (it only moves money between two locations). Disabled selects are skipped
+  // by constraint validation.
+  $('#catLabel').style.display = isIncome ? '' : 'none';
+  $('#allocLabel').style.display = (isIncome || isTransfer) ? 'none' : '';
+  catSel.disabled = !isIncome;
+  catSel.required = isIncome;
+  allocSel.disabled = isIncome || isTransfer;
+  allocSel.required = isSaving;
+  $('#allocLabel').firstChild.textContent = isSaving ? 'Fund ' : 'Category ';
+  if (isIncome) for (const c of state.meta.incomeCategories) catSel.add(new Option(c, c));
+  if (!isIncome && !isTransfer) {
+    if (!isSaving) allocSel.add(new Option('—', ''));
+    for (const o of allocOptions()) allocSel.add(new Option(o.label, o.value));
   }
 }
 
 function filteredTxs() {
   let rows = state.txs.filter(t => t.entry_type === state.tab);
   if (state.scope === 'month') rows = rows.filter(t => t.date.slice(0, 7) === state.month);
-  if (state.allocFilter) rows = rows.filter(t => t.alloc_category === state.allocFilter);
+  if (state.tab !== 'Income' && state.tab !== 'Transfer' && state.allocFilter)
+    rows = rows.filter(t => t.alloc_category === state.allocFilter);
   const q = state.search.trim().toLowerCase();
-  if (q) rows = rows.filter(t =>
-    [t.description, t.category, t.alloc_category, t.cash_location, t.notes].join(' ').toLowerCase().includes(q));
+  if (q) rows = rows.filter(t => {
+    if (t.entry_type === 'Transfer')
+      return [t.description, t.cash_location, t.to_location, t.notes].join(' ').toLowerCase().includes(q);
+    // Search only what the sheet shows: Income keeps its income category, while
+    // Expenses/Savings show the Monthly Summary label of their allocation key.
+    const cat = t.entry_type === 'Income' ? t.category : allocLabel(t.alloc_category);
+    return [t.description, cat, t.cash_location, t.notes].join(' ').toLowerCase().includes(q);
+  });
   return rows;
 }
 
@@ -448,23 +586,36 @@ function renderSheet() {
   $('#tabIncome').className = 'tab' + (state.tab === 'Income' ? ' active-income' : '');
   $('#tabExpense').className = 'tab' + (state.tab === 'Expense' ? ' active-expense' : '');
   $('#tabSaving').className = 'tab' + (state.tab === 'Saving' ? ' active-saving' : '');
+  $('#tabTransfer').className = 'tab' + (state.tab === 'Transfer' ? ' active-transfer' : '');
+  updateAllocFilterUi();
   if (!rows.length) {
-    const extra = (state.allocFilter || state.search.trim()) ? ' matching the filters' : '';
+    const allocActive = state.tab !== 'Income' && state.tab !== 'Transfer' && state.allocFilter;
+    const extra = (allocActive || state.search.trim()) ? ' matching the filters' : '';
     $('#sheetBody').innerHTML = `<tr><td colspan="7" class="empty-msg">No ${state.tab === 'Saving' ? 'savings' : state.tab.toLowerCase()} entries${state.scope === 'month' ? ' for ' + monthLabel(state.month) : ''}${extra}.</td></tr>`;
     $('#sheetFoot').innerHTML = '';
     syncTableOverflow();
     return;
   }
   $('#sheetBody').innerHTML = rows.map(t => {
-    const sign = t.entry_type === 'Income' ? '+' : (t.entry_type === 'Saving' ? '&rarr;' : '&minus;');
-    const cls = t.entry_type === 'Income' ? 'amount-income' : (t.entry_type === 'Saving' ? 'amount-saving' : 'amount-expense');
-    const allocCell = t.entry_type === 'Saving' ? '&mdash;' : (esc(t.alloc_category) || '&mdash;');
+    const isTransfer = t.entry_type === 'Transfer';
+    const sign = t.entry_type === 'Income' ? '+' : (t.entry_type === 'Saving' ? '&rarr;' : (isTransfer ? '&#8644;' : '&minus;'));
+    const cls = t.entry_type === 'Income' ? 'amount-income' : (t.entry_type === 'Saving' ? 'amount-saving' : (isTransfer ? 'amount-transfer' : 'amount-expense'));
+    // Category: Income shows its income category; Expenses and Savings show the
+    // Monthly Summary label of their allocation/fund key; Transfer has none.
+    const catCell = isTransfer ? '&mdash;'
+      : (t.entry_type === 'Income'
+        ? (esc(t.category) || '&mdash;')
+        : (esc(allocLabel(t.alloc_category)) || '&mdash;'));
+    // Location: transfers show From → To; other entries their single location.
+    const locCell = isTransfer
+      ? `${esc(t.cash_location) || '&mdash;'} &rarr; ${esc(t.to_location) || '&mdash;'}`
+      : (esc(t.cash_location) || '&mdash;');
     return `
     <tr data-id="${t.id}">
       <td>${t.date}</td>
       <td class="desc">${esc(t.description)}</td>
-      <td>${esc(t.category)}</td>
-      <td>${allocCell}</td>
+      <td>${catCell}</td>
+      <td>${locCell}</td>
       <td class="num ${cls}">${sign}${fmt(t.amount)}</td>
       <td class="desc">${esc(t.notes)}</td>
       <td class="actions-col row-actions">
@@ -489,52 +640,100 @@ function openEntryModal(tx) {
   $('#entryModalTitle').textContent = tx ? 'Edit Entry' : 'Add Entry';
   const f = $('#entryForm');
   f.reset();
-  const type = tx ? tx.entry_type : 'Expense';
+  const type = tx ? tx.entry_type : (state.tab || 'Income');
   f.querySelector(`input[name=entry_type][value=${type}]`).checked = true;
   fillCategorySelects(type);
-  fillLocationSelects();
+  fillLocationSelects(type);
   if (tx) {
     f.querySelector('[name=date]').value = tx.date;
     f.querySelector('[name=description]').value = tx.description;
-    f.querySelector('[name=category]').value = tx.category;
-    f.querySelector('[name=alloc_category]').value = tx.alloc_category;
-    f.querySelector('[name=cash_location]').value = tx.cash_location || '';
+    const catSel = f.querySelector('[name=category]');
+    if (!catSel.disabled) catSel.value = tx.category;
+    const allocSel = f.querySelector('[name=alloc_category]');
+    if (tx.alloc_category && !allocSel.disabled) {
+      // Keep legacy values selectable when editing (e.g. old unplanned expense tags).
+      if (![...allocSel.options].some(o => o.value === tx.alloc_category)) {
+        const o = new Option(`${tx.alloc_category} (not in Monthly Summary)`, tx.alloc_category);
+        allocSel.add(o);
+      }
+      allocSel.value = tx.alloc_category;
+    }
+    const selectLoc = (sel, value) => {
+      if (value && ![...sel.options].some(o => o.value === value)) sel.add(new Option(value, value));
+      sel.value = value || '';
+    };
+    selectLoc(f.querySelector('[name=cash_location]'), tx.cash_location);
+    if (type === 'Transfer') selectLoc(f.querySelector('[name=to_location]'), tx.to_location);
     f.querySelector('[name=amount]').value = tx.amount;
     f.querySelector('[name=notes]').value = tx.notes;
   } else {
-    f.querySelector('[name=date]').value = new Date().toISOString().slice(0, 10);
+    f.querySelector('[name=date]').value = todayDate();
   }
   $('#entryModal').showModal();
 }
 function fillCategorySelectsFor(type) {
   fillCategorySelects(type);
+  fillLocationSelects(type);
+}
+/* Transfer From/To must both be selected and must differ (native validation). */
+function validateTransferLocations() {
+  const f = $('#entryForm');
+  const checked = f.querySelector('input[name=entry_type]:checked');
+  const toSel = f.querySelector('[name=to_location]');
+  if (!toSel) return true;
+  if (!checked || checked.value !== 'Transfer') { toSel.setCustomValidity(''); return true; }
+  const fromSel = f.querySelector('[name=cash_location]');
+  if (fromSel.value && toSel.value && fromSel.value === toSel.value)
+    toSel.setCustomValidity('From and To locations must be different.');
+  else
+    toSel.setCustomValidity('');
+  return !toSel.validationMessage;
 }
 
 function entryFromForm() {
   const f = $('#entryForm');
+  const entry_type = f.querySelector('input[name=entry_type]:checked').value;
+  const isTransfer = entry_type === 'Transfer';
+  const alloc_category = isTransfer ? '' : f.querySelector('[name=alloc_category]').value;
   return {
-    entry_type: f.querySelector('input[name=entry_type]:checked').value,
+    entry_type,
     date: f.querySelector('[name=date]').value,
     description: f.querySelector('[name=description]').value.trim(),
-    category: f.querySelector('[name=category]').value,
-    alloc_category: f.querySelector('[name=alloc_category]').value,
+    // Income keeps its income category; Expense and Saving store the Monthly
+    // Summary key in category as well (mirrors validateTx for Saving).
+    category: entry_type === 'Income' ? f.querySelector('[name=category]').value : alloc_category,
+    alloc_category,
     amount: Number(f.querySelector('[name=amount]').value),
     notes: f.querySelector('[name=notes]').value.trim(),
     cash_location: f.querySelector('[name=cash_location]').value,
+    to_location: isTransfer ? f.querySelector('[name=to_location]').value : '',
   };
 }
 
 function showConfirm(entry) {
   state.pendingEntry = entry;
   $('#confirmTitle').textContent = state.editingId ? 'Confirm changes' : 'Confirm new entry';
-  $('#confirmDetails').innerHTML = `
-    <dt>Entry Type</dt><dd>${entry.entry_type}</dd>
-    <dt>Date</dt><dd>${entry.date}</dd>
-    <dt>Description</dt><dd>${esc(entry.description)}</dd>
-    <dt>Category</dt><dd>${esc(entry.category)}</dd>
-    <dt>Alloc Category</dt><dd>${esc(entry.alloc_category) || '—'}</dd>
-    <dt>Location</dt><dd>${esc(entry.cash_location) || '— unassigned —'}</dd>
-    <dt>Amount</dt><dd>${fmt(entry.amount)}</dd>`;
+  const details = [
+    `<dt>Entry Type</dt><dd>${entry.entry_type}</dd>`,
+    `<dt>Date</dt><dd>${entry.date}</dd>`,
+    `<dt>Description</dt><dd>${esc(entry.description)}</dd>`,
+  ];
+  if (entry.entry_type === 'Income') {
+    details.push(`<dt>Category</dt><dd>${esc(entry.category)}</dd>`);
+  } else if (entry.entry_type === 'Expense') {
+    details.push(`<dt>Category</dt><dd>${esc(allocLabel(entry.alloc_category)) || '—'}</dd>`);
+  } else if (entry.entry_type === 'Saving') {
+    details.push(`<dt>Fund</dt><dd>${esc(allocLabel(entry.alloc_category)) || '—'}</dd>`);
+  }
+  if (entry.entry_type === 'Transfer') {
+    details.push(
+      `<dt>From location</dt><dd>${esc(entry.cash_location) || '—'}</dd>`,
+      `<dt>To location</dt><dd>${esc(entry.to_location) || '—'}</dd>`);
+  } else {
+    details.push(`<dt>Location</dt><dd>${esc(entry.cash_location) || '— unassigned —'}</dd>`);
+  }
+  details.push(`<dt>Amount</dt><dd>${fmt(entry.amount)}</dd>`);
+  $('#confirmDetails').innerHTML = details.join('');
   $('#confirmPreview').innerHTML = previewLines(entry).map(l => `<div>${l}</div>`).join('');
   $('#confirmModal').showModal();
 }
@@ -547,10 +746,34 @@ function previewLines(entry) {
   if (old) { // remove old entry's effect
     if (old.entry_type === 'Income') { income -= old.amount; cash -= old.amount; }
     else if (old.entry_type === 'Saving') { savings -= old.amount; cash += old.amount; }
-    else { expenses -= old.amount; cash += old.amount; budgetLeft += old.amount; }
+    else if (old.entry_type === 'Expense') { expenses -= old.amount; cash += old.amount; budgetLeft += old.amount; }
+    // A Transfer does not affect income/expenses/savings/cash on hand.
   }
   const inMonth = entry.date.slice(0, 7) === state.month;
   const lines = [];
+  if (entry.entry_type === 'Transfer') {
+    const b = state.breakdown;
+    const balOf = (name) => {
+      const l = b && b.locations ? b.locations.find(x => x.name === name) : null;
+      return l ? l.balance : 0;
+    };
+    const delta = new Map();
+    const addDelta = (name, amt) => { if (name) delta.set(name, (delta.get(name) || 0) + amt); };
+    if (old && old.entry_type === 'Transfer') {  // undo the old movement first
+      addDelta(old.cash_location, old.amount);
+      addDelta(old.to_location, -old.amount);
+    }
+    addDelta(entry.cash_location, -entry.amount);
+    addDelta(entry.to_location, entry.amount);
+    const after = (name) => balOf(name) + (delta.get(name) || 0);
+    const moved = `${esc(entry.cash_location)} &rarr; <b>${fmt(after(entry.cash_location))}</b> | ` +
+      `${esc(entry.to_location)} &rarr; <b>${fmt(after(entry.to_location))}</b>`;
+    lines.push(inMonth
+      ? `<b>If confirmed:</b> ${moved}`
+      : `<b>If confirmed:</b> entry is in ${monthLabel(entry.date.slice(0, 7))} (not the month shown) | ${moved}`);
+    lines.push(`Cash on hand (all-time) &rarr; <b>${fmt(cash)}</b> (unchanged)`);
+    return lines;
+  }
   if (entry.entry_type === 'Income') {
     income += entry.amount; cash += entry.amount;
     lines.push(inMonth
@@ -559,7 +782,7 @@ function previewLines(entry) {
   } else if (entry.entry_type === 'Saving') {
     savings += entry.amount; cash -= entry.amount;
     lines.push(inMonth
-      ? `<b>If confirmed:</b> saved to ${esc(entry.alloc_category)} this month &rarr; <b>${fmt(savings)}</b> | cash on hand &rarr; <b>${fmt(cash)}</b>`
+      ? `<b>If confirmed:</b> saved to ${esc(allocLabel(entry.alloc_category))} this month &rarr; <b>${fmt(savings)}</b> | cash on hand &rarr; <b>${fmt(cash)}</b>`
       : `<b>If confirmed:</b> entry is in ${monthLabel(entry.date.slice(0, 7))} (not the month shown) | cash on hand &rarr; <b>${fmt(cash)}</b>`);
   } else {
     expenses += entry.amount; cash -= entry.amount; budgetLeft -= entry.amount;
@@ -592,7 +815,6 @@ async function deleteTx(id) {
 
 /* ---------- settings ---------- */
 function openSettings() {
-  $('#setBudget').value = state.meta.budget;
   $('#setOpening').value = state.meta.openingBalance;
   $('#settingsModal').showModal();
 }
@@ -604,9 +826,18 @@ function wire() {
   $('#btnAdd').onclick = () => openEntryModal(null);
   $('#btnSettings').onclick = openSettings;
 
-  $('#tabIncome').onclick = () => { state.tab = 'Income'; renderSheet(); };
-  $('#tabExpense').onclick = () => { state.tab = 'Expense'; renderSheet(); };
-  $('#tabSaving').onclick = () => { state.tab = 'Saving'; renderSheet(); };
+  const showTab = (tab) => {
+    if (state.tab !== tab) {
+      state.tab = tab;
+      state.allocFilter = '';   // contextual filter: never carry it across sheets
+      $('#allocFilter').value = '';
+    }
+    renderSheet();
+  };
+  $('#tabIncome').onclick = () => showTab('Income');
+  $('#tabExpense').onclick = () => showTab('Expense');
+  $('#tabSaving').onclick = () => showTab('Saving');
+  $('#tabTransfer').onclick = () => showTab('Transfer');
   $('#scopeSel').onchange = (e) => { state.scope = e.target.value; renderSheet(); };
   $('#allocFilter').onchange = (e) => { state.allocFilter = e.target.value; renderSheet(); };
   $('#searchBox').oninput = (e) => { state.search = e.target.value; renderSheet(); };
@@ -625,8 +856,11 @@ function wire() {
   const f = $('#entryForm');
   f.querySelectorAll('input[name=entry_type]').forEach(r =>
     r.addEventListener('change', () => fillCategorySelectsFor(r.value)));
+  f.querySelector('[name=cash_location]').addEventListener('change', validateTransferLocations);
+  f.querySelector('[name=to_location]').addEventListener('change', validateTransferLocations);
   f.onsubmit = (e) => {
     e.preventDefault();
+    if (!validateTransferLocations()) return;
     showConfirm(entryFromForm());
   };
   $('#entryCancel').onclick = () => $('#entryModal').close();
@@ -649,7 +883,6 @@ function wire() {
   $('#settingsSave').onclick = async () => {
     try {
       await apiJSON('/settings', 'PUT', {
-        budget: Number($('#setBudget').value),
         openingBalance: Number($('#setOpening').value),
       });
       $('#settingsModal').close();

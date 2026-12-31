@@ -33,11 +33,15 @@ never overwrite real data.
 
 ## Features
 
-- **Add income / expenses / savings allocations** with a confirmation dialog that
-  previews the impact on the month and on cash on hand before saving.
+- **Add income / expenses / savings allocations / transfers** with a confirmation
+  dialog that previews the impact on the month, cash on hand and locations before
+  saving.
   - *Income* and *Expense* affect expenses/budget as expected.
   - *Saving* records "when did I move money into Emergency Fund / Wants Savings /
     Savings": it reduces cash on hand but does **not** count as an expense.
+  - *Transfer* moves money between two cash locations (From → To): the source
+    location goes down, the destination goes up, and cash on hand, budget and the
+    Monthly Summary stay unchanged. From and To are required and must differ.
 - **Monthly Summary** — a Plan vs Actual table grouped into EMERGENCIES / NEEDS /
   WANTS / UNPLANNED with editable **Plan**, **15th** and **30th** columns (plan when
   you will pay in each half of the month), computed **Actual** (hover to see the
@@ -47,18 +51,37 @@ never overwrite real data.
     starts from a shared template — currently a full copy of the December 2026
     summary (items, order and Plan / 15th / 30th amounts) — and each month's
     numbers stay independently editable from there on.
+  - The **BUDGET THIS MONTH** row's **Plan** cell is that month's budget: edit it
+    directly and it auto-saves for this month only. A brand-new month inherits
+    the latest earlier month's budget and is independent after that.
   - Expenses whose allocation category has no plan row are folded into the
     UNPLANNED → **Others** row, so every peso is itemized.
+  - The Monthly Summary rows are the single source of truth for categories: the
+    **Category** (Expense) and **Fund** (Saving) dropdowns, sheet labels, filter
+    and confirmation dialogs all use the row labels for the month being viewed.
+    Each entry stores the row's stable matching key, so renaming a row updates
+    every label without touching entries. The legacy expense-category list is no
+    longer shown in the entry form, sheets or search; Income keeps its own
+    income Category (Active Income / Passive Income).
 - **Cash on hand breakdown** — the top-left panel of the dashboard showing where
   the money sits: add locations (e.g. Maribank, BPI Savings),
   give each an opening balance, and tag entries with a location. Each location's
-  balance = opening + income − expenses − savings tagged to it; an *Unassigned /
-  opening* row absorbs the rest so the chips always sum exactly to the Cash on
-  hand KPI. Removing a location never deletes entries — they become unassigned.
-- **Data sheets** — separate Income / Expenses / Savings tabs with every encoded
-  entry, month/all-time scope, allocation-category filter, search, edit and delete.
-- **KPI cards** — the middle panel of the dashboard: income, saved, expenses,
-  remaining, budget remaining, cash on hand (all-time).
+  balance = opening + income − expenses − savings − transfers out + transfers in;
+  an *Unassigned / opening* row absorbs the rest so the chips always sum exactly
+  to the Cash on hand KPI. Transfer balances update automatically when saved,
+  edited or deleted. Renaming a location updates entries on both transfer sides;
+  removing a location never deletes entries — they become unassigned.
+- **Data sheets** — separate Income / Expenses / Savings / Transfer tabs with
+  every encoded entry, month/all-time scope, search, edit and delete. All four
+  tabs share the same columns — Date, Description, **Category**, **Location**,
+  Amount, Notes: Income shows its income category, Expenses and Savings show the
+  Monthly Summary category/fund label of the entry, and Transfers show `From → To`
+  in Location with Category `—` and a blue `⇄` amount. The toolbar filter follows
+  the active sheet: category on Expenses, fund on Savings, hidden on Income and
+  Transfer.
+- **KPI cards** — the middle panel of the dashboard: cash on hand (all-time),
+  saved all-time (hover or focus it for the breakdown by location), budget,
+  budget remaining, income, saved this month, expenses and remaining this month.
 - **Dashboard layout** — full-width top bar; a two-column grid: the left column
   holds Cash on hand and the KPI cards side by side on top, with the
   Income / Expenses / Savings table below them; the Monthly Summary is a tall
@@ -72,7 +95,8 @@ never overwrite real data.
   would show inside it), the dashboard switches to a stacked arrangement: the
   summary spans the full width between the cash/KPI row and the data sheet
   (re-checked on window resize).
-- Settings (gear button) for the monthly budget and the opening cash balance.
+- Settings (gear button) for the opening cash balance. Each month's budget is set
+  on its Monthly Summary (the BUDGET THIS MONTH row).
 
 ## Project layout
 
@@ -89,19 +113,20 @@ tools/import_excel.py  Private one-off importer (git-ignored)
 
 | Method & path | Purpose |
 |---|---|
-| `GET /api/meta` | categories, budget, opening balance |
-| `GET /api/summary?month=YYYY-MM` | KPI totals + plan-vs-actual rows |
+| `GET /api/meta` | income/expense categories, opening balance, locations |
+| `GET /api/summary?month=YYYY-MM` | KPI totals (including that month's budget) + plan-vs-actual rows (each row carries its label and stable allocation key) |
+| `PUT /api/budget` | set a month's budget (`month`, `budget`) |
 | `GET /api/cash/breakdown` | cash on hand split by location (+ unassigned residual) |
 | `GET/POST /api/cash/locations` | list / add cash locations (name, opening balance) |
-| `PUT/DELETE /api/cash/locations/:id` | rename (entries follow) / set opening / remove (entries unassigned) |
+| `PUT/DELETE /api/cash/locations/:id` | rename (entries, including transfer From/To, follow) / set opening / remove (entries unassigned) |
 | `GET/PUT /api/plans?month=` | read / update the month's plan amounts |
 | `POST /api/plans/items` | add a custom row to a group |
-| `PUT /api/plans/items/rename` | rename a row (keeps entries consistent) |
+| `PUT /api/plans/items/rename` | rename a row (display labels update everywhere; entries stay linked) |
 | `DELETE /api/plans/items?month=&key=` | remove a row for the month |
 | `PUT /api/plans/move` | drag-and-drop reorder / move between groups |
-| `GET/POST /api/transactions` | list / create entries (`type=Income\|Expense\|Saving`, `month=`) |
+| `GET/POST /api/transactions` | list / create entries (`type=Income\|Expense\|Saving\|Transfer`, `month=`; transfers use `cash_location` as From and `to_location` as To) |
 | `PUT/DELETE /api/transactions/:id` | edit / delete an entry |
-| `PUT /api/settings` | budget & opening balance |
+| `PUT /api/settings` | opening balance |
 
 ## Notes
 

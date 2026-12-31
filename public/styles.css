@@ -118,9 +118,28 @@ main { padding: 20px 24px 60px; }
 .kpi.saving .value { color: var(--teal); }
 .kpi.negative .value { color: var(--red); }
 
-/* Two KPI columns: left = cash on hand + plan (budget), right = this month's actuals.
+/* Two KPI columns: left = all-time cash/savings + plan (budget), right = this month's actuals.
    Each column stacks its cards vertically; the grid places the two columns side by side. */
 .kpi-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* Hover/focus breakdown tooltip for KPI cards (e.g. Saved all-time by location). */
+.kpi.has-tip { position: relative; cursor: help; }
+.kpi.has-tip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.kpi-tip {
+  display: none; position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
+  min-width: 220px; max-width: 320px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .18);
+  padding: 10px 12px; font-size: 13px; color: var(--ink); font-weight: 400;
+}
+.kpi.has-tip:hover .kpi-tip,
+.kpi.has-tip:focus .kpi-tip,
+.kpi.has-tip:focus-within .kpi-tip { display: block; }
+.kpi-tip .tip-title { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+.kpi-tip .tip-row { display: flex; justify-content: space-between; gap: 18px; padding: 2px 0; white-space: nowrap; }
+.kpi-tip .tip-row span:last-child { font-variant-numeric: tabular-nums; }
+.kpi-tip .tip-empty { color: var(--muted); padding: 2px 0; }
+.kpi-tip .tip-total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-weight: 700; }
 
 /* Cards & tables */
 .card {
@@ -146,11 +165,12 @@ tr.section-row.collapsible { cursor: pointer; user-select: none; }
 tr.section-row.collapsible:hover td { background: #dbeafe; }
 .pos { color: var(--green); }
 .neg { color: var(--red); }
-.plan-input {
+.plan-input, .budget-input {
   width: 85px; text-align: right; border: 1px solid transparent; background: transparent;
   border-radius: 6px; padding: 4px 8px; font: inherit; font-variant-numeric: tabular-nums;
 }
-.plan-input:hover, .plan-input:focus { border-color: var(--blue); background: #fff; outline: none; }
+.plan-input:hover, .plan-input:focus,
+.budget-input:hover, .budget-input:focus { border-color: var(--blue); background: #fff; outline: none; }
 .btn-mini {
   border: 1px dashed var(--blue); color: var(--blue); background: transparent;
   border-radius: 6px; padding: 1px 8px; font-size: 11px; cursor: pointer; font-weight: 600;
@@ -237,6 +257,7 @@ tr.unassigned-row td:first-child { color: var(--muted); }
 .tab.active-income { background: var(--green-bg); border-color: var(--green); color: var(--green); }
 .tab.active-expense { background: var(--red-bg); border-color: var(--red); color: var(--red); }
 .tab.active-saving { background: var(--teal-bg); border-color: var(--teal); color: var(--teal); }
+.tab.active-transfer { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); }
 .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; margin-left: auto; }  /* tabs left; tools + Add Entry grouped at the right end */
 .sheet-tools select, .sheet-tools input {
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; background: #fff;
@@ -253,6 +274,7 @@ td.actions-col { width: 70px; }
 .amount-income { color: var(--green); font-weight: 600; }
 .amount-expense { color: var(--red); font-weight: 600; }
 .amount-saving { color: var(--teal); font-weight: 600; }
+.amount-transfer { color: var(--blue); font-weight: 600; }
 .empty-msg { text-align: center; color: var(--muted); padding: 24px; }
 
 /* Dialogs */
@@ -278,6 +300,7 @@ dialog input[type="text"], dialog input[type="date"], dialog input[type="number"
 .type-opt input[value="Income"]:checked + span { background: var(--green-bg); border-color: var(--green); color: var(--green); }
 .type-opt input[value="Expense"]:checked + span { background: var(--red-bg); border-color: var(--red); color: var(--red); }
 .type-opt input[value="Saving"]:checked + span { background: var(--teal-bg); border-color: var(--teal); color: var(--teal); }
+.type-opt input[value="Transfer"]:checked + span { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 .confirm-details { margin: 0 0 12px; display: grid; grid-template-columns: 140px 1fr; row-gap: 6px; }
